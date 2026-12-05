@@ -94,16 +94,33 @@ fn main() {
     };
     println!("state: {:?}", next(&mut s));
 
+    let level = args.get(2).and_then(|v| v.parse::<f32>().ok());
     let msg = match verb {
         "claim" => PhoneMsg::Claim { rid: 1, device_id: None },
         "release" => PhoneMsg::Release { rid: 1, device_id: None },
+        "mixer" => PhoneMsg::Mixer,
+        // Sets the volume, then pings so the loop below has something to wait for.
+        "volume" => PhoneMsg::SetVolume { level: level.expect("volume needs a level, e.g. volume 0.4") },
         _ => PhoneMsg::Ping,
     };
-    write_frame(&mut s, &sealer.seal(&serde_json::to_vec(&msg).unwrap())).unwrap();
+    let send = |sealer: &mut Sealer, s: &mut TcpStream, m: &PhoneMsg| {
+        write_frame(s, &sealer.seal(&serde_json::to_vec(m).unwrap())).unwrap();
+    };
+    send(&mut sealer, &mut s, &msg);
+    if verb == "volume" {
+        send(&mut sealer, &mut s, &PhoneMsg::Ping);
+    }
     loop {
         let m = next(&mut s);
-        println!("<- {m:?}");
-        if matches!(m, DeskMsg::Pong | DeskMsg::Result { .. }) {
+        match &m {
+            DeskMsg::Mixer { apps } => {
+                for a in apps {
+                    println!("   {:<8} {:<32} {:>4.0}%{}", a.id, a.name, a.level * 100.0, if a.muted { " muted" } else { "" });
+                }
+            }
+            _ => println!("<- {m:?}"),
+        }
+        if matches!(m, DeskMsg::Pong | DeskMsg::Result { .. } | DeskMsg::Mixer { .. }) {
             break;
         }
     }

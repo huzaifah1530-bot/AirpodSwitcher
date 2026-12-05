@@ -48,6 +48,8 @@ final class HopModel {
     /// PC volume while the user drags, so the PC's echoes don't fight the finger.
     private var localPCVolume: Double?
     private(set) var mixer: [MixerApp] = []
+    /// False until the PC has answered at least one mixer request.
+    private(set) var mixerLoaded = false
     /// Per-app levels being dragged, keyed by app id.
     private var localAppLevels: [String: Double] = [:]
 
@@ -91,6 +93,7 @@ final class HopModel {
     func sceneBecameActive() {
         isActive = true
         route.refresh()
+        SystemVolume.shared.refresh()
         Task { await ensureConnected() }
     }
 
@@ -171,6 +174,7 @@ final class HopModel {
         }
         session.onMixer = { [weak self] apps in
             self?.mixer = apps
+            self?.mixerLoaded = true
         }
         session.onClose = { [weak self, weak session] _ in
             guard let self, let session else { return }

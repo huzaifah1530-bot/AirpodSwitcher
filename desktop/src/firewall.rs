@@ -78,6 +78,17 @@ fn rules(policy: &INetFwPolicy2) -> windows::core::Result<Vec<RuleInfo>> {
     Ok(out)
 }
 
+/// "Hop (iPhone link)" for the installed copy; other copies add their folder.
+fn rule_name(exe: &str) -> String {
+    let path = std::path::Path::new(exe);
+    let installed = path.parent().is_some_and(|dir| same_path(&dir.to_string_lossy(), &crate::install::install_dir().to_string_lossy()));
+    if installed {
+        RULE_NAME.to_string()
+    } else {
+        format!("{RULE_NAME} – {}", path.parent().map(|d| d.display().to_string()).unwrap_or_default())
+    }
+}
+
 fn same_path(a: &str, b: &str) -> bool {
     a.trim_matches('"').eq_ignore_ascii_case(b.trim_matches('"'))
 }
@@ -123,14 +134,17 @@ pub fn apply_allow_rule() -> windows::core::Result<()> {
             r.rule.SetEnabled(VARIANT_FALSE)?;
             crate::log!("firewall: disabled block rule {:?} for {}", r.name, r.app);
         }
+        // Replace only this copy's rule, so a dev build or a portable copy
+        // never takes the installed one's rule away.
+        let name = rule_name(&exe);
         let set = policy.Rules()?;
-        let ours = BSTR::from(RULE_NAME);
-        while rules(&policy)?.iter().any(|r| r.name == RULE_NAME) {
+        let ours = BSTR::from(name.as_str());
+        while rules(&policy)?.iter().any(|r| r.name == name) {
             set.Remove(&ours)?;
         }
 
         let rule: INetFwRule = CoCreateInstance(&NetFwRule, None, CLSCTX_INPROC_SERVER)?;
-        rule.SetName(&BSTR::from(RULE_NAME))?;
+        rule.SetName(&ours)?;
         rule.SetDescription(&BSTR::from("Lets Hop on your iPhone connect to this PC to switch your AirPods."))?;
         rule.SetApplicationName(&BSTR::from(exe.as_str()))?;
         rule.SetProtocol(NET_FW_IP_PROTOCOL_TCP.0)?;
