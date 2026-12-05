@@ -2,6 +2,7 @@ import Foundation
 import Network
 import Observation
 import UIKit
+import WidgetKit
 
 /// App state: the paired PC, the live link to it, and where the AirPods are.
 @MainActor
@@ -165,9 +166,18 @@ final class HopModel {
     }
 
     private func apply(_ state: DeskState) {
+        let before = place
         desk = state
         if localRules == state.rules { localRules = nil }
         route.refresh()
+        if place != before { reloadControls() }
+    }
+
+    /// Asks Control Center to re-read the AirPods toggle's state.
+    private func reloadControls() {
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadControls(ofKind: HopControlKind.location)
+        }
     }
 
     private func sessionClosed(_ closed: LinkSession) {
@@ -247,6 +257,7 @@ final class HopModel {
     private func succeed() {
         message = nil
         successCount += 1
+        reloadControls()
     }
 
     private func fail(_ reason: String?) {
@@ -274,12 +285,15 @@ final class HopModel {
         if target == .pc {
             if device.onPc { return "\(device.name) is already on \(deskName)." }
             let result = await session.perform(claim: true, deviceId: device.id)
+            reloadControls()
             return result.ok ? "Moved \(device.name) to \(deskName)." : (result.reason ?? "Couldn't move them.")
         }
         if !device.onPc, route.isPlaying(through: device) { return "\(device.name) is already on this iPhone." }
         let result = await session.perform(claim: false, deviceId: device.id)
         guard result.ok else { return result.reason ?? "Couldn't move them." }
-        return await waitForIPhone(seconds: 4)
+        let arrived = await waitForIPhone(seconds: 4)
+        reloadControls()
+        return arrived
             ? "\(device.name) is back on your iPhone."
             : "\(deskName) let go of \(device.name). Play something on your iPhone, or choose them in Control Center."
     }

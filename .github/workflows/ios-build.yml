@@ -69,6 +69,10 @@ jobs:
             find build/Build/Products -maxdepth 2 -type d
             exit 1
           fi
+          if [ ! -d "$APP_PATH/PlugIns/HopControls.appex" ]; then
+            echo "Control Center extension missing from $APP_PATH/PlugIns"
+            exit 1
+          fi
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
           mkdir -p ../../artifacts

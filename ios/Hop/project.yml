@@ -8,8 +8,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "2"
 targets:
   Hop:
     type: application
@@ -19,6 +19,7 @@ targets:
       - path: Hop
         excludes:
           - "Info.plist"
+      - path: Shared
     # No `info:` block: XcodeGen would regenerate the plist and drop the
     # Bonjour and Local Network keys. Point at the hand-written file instead.
     settings:
@@ -32,3 +33,27 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_EMIT_LOC_STRINGS: YES
         ENABLE_PREVIEWS: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HOP_APP"
+    dependencies:
+      # Embedded in Hop.app/PlugIns. Ignored on iOS 17, where controls don't exist.
+      - target: HopControls
+
+  # Control Center / Lock Screen / Action button controls (iOS 18+).
+  HopControls:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: HopControls
+        excludes:
+          - "Info.plist"
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.huzaifah.hop.controls
+        PRODUCT_NAME: HopControls
+        INFOPLIST_FILE: HopControls/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES

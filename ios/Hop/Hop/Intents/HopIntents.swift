@@ -1,28 +1,7 @@
 import AppIntents
 
-struct MoveToPCIntent: AppIntent {
-    static let title: LocalizedStringResource = "Move AirPods to PC"
-    static let description = IntentDescription("Connects your AirPods to your Windows PC.")
-    static let openAppWhenRun = false
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let message = await HopModel.shared.runShortcut(to: .pc)
-        return .result(dialog: "\(message)")
-    }
-}
-
-struct MoveToIPhoneIntent: AppIntent {
-    static let title: LocalizedStringResource = "Move AirPods to iPhone"
-    static let description = IntentDescription("Releases your AirPods from your PC so they come back to this iPhone.")
-    static let openAppWhenRun = false
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let message = await HopModel.shared.runShortcut(to: .iPhone)
-        return .result(dialog: "\(message)")
-    }
-}
+// The intents themselves live in Shared/HopActionIntents.swift so the
+// Control Center extension can use them too.
 
 struct HopShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {

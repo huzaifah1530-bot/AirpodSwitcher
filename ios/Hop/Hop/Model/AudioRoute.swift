@@ -1,5 +1,6 @@
 import AVFoundation
 import Observation
+import WidgetKit
 
 /// Watches the iPhone's audio output to tell whether the AirPods are here.
 @MainActor
@@ -18,7 +19,13 @@ final class AudioRouteMonitor {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated {
+                self?.refresh()
+                // The Control Center toggle reads the route too.
+                if #available(iOS 18.0, *) {
+                    ControlCenter.shared.reloadControls(ofKind: HopControlKind.location)
+                }
+            }
         }
     }
 
