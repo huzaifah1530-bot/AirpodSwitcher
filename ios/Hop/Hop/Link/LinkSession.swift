@@ -37,6 +37,7 @@ final class LinkSession {
     private(set) var lastState: DeskState?
 
     var onState: ((DeskState) -> Void)?
+    var onMixer: (([MixerApp]) -> Void)?
     var onClose: ((Error?) -> Void)?
 
     private let connection: FramedConnection
@@ -208,6 +209,8 @@ final class LinkSession {
             onState?(state)
         case let .result(rid, ok, reason):
             pending.removeValue(forKey: rid)?.resume(returning: OperationResult(ok: ok, reason: reason))
+        case let .mixer(apps):
+            onMixer?(apps)
         case .pong, .unknown:
             break
         }

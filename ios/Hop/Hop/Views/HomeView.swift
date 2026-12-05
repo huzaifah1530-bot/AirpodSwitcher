@@ -10,11 +10,13 @@ struct HomeView: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 16)
                 HeroView()
-                Spacer(minLength: 24)
+                Spacer(minLength: 20)
                 destinations
+                VolumeSection()
+                    .padding(.top, 14)
                 StatusFooter()
-                    .padding(.top, 18)
-                    .frame(minHeight: 64, alignment: .top)
+                    .padding(.top, 14)
+                    .frame(minHeight: 56, alignment: .top)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 8)
@@ -36,6 +38,7 @@ struct HomeView: View {
             }
         }
         .background(RoutePickerPresenter(trigger: model.routePickerRequest).frame(width: 1, height: 1))
+        .background(SystemVolumeHost().frame(width: 120, height: 30).allowsHitTesting(false))
         .sensoryFeedback(.success, trigger: model.successCount)
         .sensoryFeedback(.error, trigger: model.failureCount)
     }
@@ -95,12 +98,12 @@ private struct HeroView: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: model.device?.symbolName ?? "airpodspro")
-                .font(.system(size: 116, weight: .ultraLight))
+                .font(.system(size: 104, weight: .ultraLight))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.primary)
                 .contentTransition(.symbolEffect(.replace))
                 .symbolEffect(.pulse, options: .repeating, isActive: model.transfer != .idle)
-                .frame(height: 156)
+                .frame(height: 136)
                 .accessibilityHidden(true)
 
             title

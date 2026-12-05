@@ -21,10 +21,8 @@ final class AudioRouteMonitor {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.refresh()
-                // The Control Center toggle reads the route too.
-                if #available(iOS 18.0, *) {
-                    ControlCenter.shared.reloadControls(ofKind: HopControlKind.location)
-                }
+                // The Control Center toggles read the route too.
+                HopModel.reloadControls()
             }
         }
     }

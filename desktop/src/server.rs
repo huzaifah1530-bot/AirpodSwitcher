@@ -94,6 +94,8 @@ struct HelloData {
 }
 
 fn serve(engine: &Arc<Engine>, mut stream: TcpStream) -> std::io::Result<()> {
+    // Volume and mixer requests are handled on this thread and use COM.
+    let _com = crate::util::ComGuard::multithreaded();
     stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT))?;
 

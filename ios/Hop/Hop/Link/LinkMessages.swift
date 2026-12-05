@@ -44,6 +44,17 @@ struct DeskState: Decodable, Equatable {
     let rules: Rules
     let busy: String?
     let appVersion: String?
+    /// PC master volume, 0–1. Missing from listeners older than 1.1.
+    let volume: Double?
+}
+
+/// One row of the PC's volume mixer.
+struct MixerApp: Decodable, Equatable, Identifiable {
+    /// Process id, or "system" for System Sounds.
+    let id: String
+    let name: String
+    let level: Double
+    let muted: Bool
 }
 
 // MARK: - Handshake (plaintext)
@@ -102,9 +113,12 @@ enum PhoneMessage: Encodable {
     case setPreferred(deviceId: String)
     case setRules(Rules)
     case unpair
+    case setVolume(Double)
+    case mixer
+    case setAppVolume(id: String, level: Double?, muted: Bool?)
 
     private enum Key: String, CodingKey {
-        case t, rid, deviceId, rules
+        case t, rid, deviceId, rules, level, id, muted
     }
 
     func encode(to encoder: Encoder) throws {
@@ -130,6 +144,16 @@ enum PhoneMessage: Encodable {
             try c.encode(rules, forKey: .rules)
         case .unpair:
             try c.encode("unpair", forKey: .t)
+        case let .setVolume(level):
+            try c.encode("set-volume", forKey: .t)
+            try c.encode(level, forKey: .level)
+        case .mixer:
+            try c.encode("mixer", forKey: .t)
+        case let .setAppVolume(id, level, muted):
+            try c.encode("set-app-volume", forKey: .t)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(level, forKey: .level)
+            try c.encodeIfPresent(muted, forKey: .muted)
         }
     }
 }
@@ -137,6 +161,7 @@ enum PhoneMessage: Encodable {
 enum DeskMessage {
     case state(DeskState)
     case result(rid: UInt32, ok: Bool, reason: String?)
+    case mixer([MixerApp])
     case pong
     /// A message type this build doesn't know. Ignored.
     case unknown
@@ -146,6 +171,9 @@ enum DeskMessage {
         let rid: UInt32
         let ok: Bool
         let reason: String?
+    }
+    private struct MixerBody: Decodable {
+        let apps: [MixerApp]
     }
 
     static func decode(_ data: Data) -> DeskMessage {
@@ -157,6 +185,8 @@ enum DeskMessage {
         case "result":
             guard let body = try? decoder.decode(ResultBody.self, from: data) else { return .unknown }
             return .result(rid: body.rid, ok: body.ok, reason: body.reason)
+        case "mixer":
+            return (try? decoder.decode(MixerBody.self, from: data)).map { .mixer($0.apps) } ?? .unknown
         case "pong":
             return .pong
         default:

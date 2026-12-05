@@ -73,6 +73,8 @@ struct Live {
     quiet_since: Option<Instant>,
     auto_released_this_quiet: bool,
     pairing: Option<Pairing>,
+    /// Master volume as last read or set; pushed to phones when it changes.
+    volume: Option<f32>,
 }
 
 /// What the tray menu needs to draw itself.
@@ -205,6 +207,7 @@ impl Engine {
             rules: config.rules,
             busy: live.busy.map(|op| op.as_str().to_string()),
             app_version: crate::APP_VERSION.to_string(),
+            volume: live.volume,
         }
     }
 
@@ -360,6 +363,23 @@ impl Engine {
             }
             PhoneMsg::SetPreferred { device_id } => self.set_preferred(&device_id),
             PhoneMsg::SetRules { rules } => self.set_rules(rules),
+            PhoneMsg::SetVolume { level } => {
+                if let Err(e) = crate::volume::set_master(level) {
+                    crate::log!("volume: {e}");
+                }
+                // Other phones see the change on the monitor's next sample;
+                // the sender already shows it.
+                lock(&self.live).volume = Some(level.clamp(0.0, 1.0));
+            }
+            PhoneMsg::Mixer => {
+                let _ = reply.send(DeskMsg::Mixer { apps: crate::volume::apps() });
+            }
+            PhoneMsg::SetAppVolume { id, level, muted } => {
+                if let Err(e) = crate::volume::set_app(&id, level, muted) {
+                    crate::log!("mixer: {e}");
+                }
+                let _ = reply.send(DeskMsg::Mixer { apps: crate::volume::apps() });
+            }
             PhoneMsg::Unpair => self.forget_phone(phone_id),
         }
     }
@@ -486,6 +506,16 @@ impl Engine {
             let mut dirty = false;
             if tick.is_multiple_of(DEVICE_REFRESH_TICKS) && lock(&self.live).busy.is_none() {
                 dirty |= self.refresh_devices();
+            }
+
+            // Volume changed on the PC itself (keyboard keys, Windows flyout)
+            // or by the default output switching to another device.
+            if let Some(level) = crate::volume::master() {
+                let mut live = lock(&self.live);
+                if live.volume.is_none_or(|v| (v - level).abs() > 0.005) {
+                    live.volume = Some(level);
+                    dirty = true;
+                }
             }
 
             let flipped = debounce.feed(meter.peak() > SILENCE);

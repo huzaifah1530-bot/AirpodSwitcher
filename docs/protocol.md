@@ -71,6 +71,13 @@ desk  → {"t":"hello-ok","deskId","name","eph","nonce","confirm"?}
 
 The desk's first encrypted frame is always `state`. When reconnecting without a code, the phone authenticates the desk by being able to open that frame, because the keys depend on the desk's pinned static key.
 
+## Volume
+
+- `state.volume` is the PC's master volume (0–1). The listener re-reads it twice a second and pushes `state` when it changes.
+- `set-volume {level}` sets it.
+- `mixer` asks for `{"t":"mixer","apps":[{id,name,level,muted}]}`. `id` is a process id, or `system` for System Sounds. The phone polls this once a second while its mixer is open.
+- `set-app-volume {id, level?, muted?}` changes every audio session of that app, then replies with `mixer`.
+
 ## Session messages (encrypted JSON)
 
 Phone → PC:

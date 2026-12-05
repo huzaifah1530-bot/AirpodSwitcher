@@ -72,6 +72,53 @@ struct SetAirPodsOnPCIntent: SetValueIntent, AudioPlaybackIntent {
     func perform() async throws -> some IntentResult {
         #if HOP_APP
         _ = await HopModel.shared.runShortcut(to: value ? .pc : .iPhone)
+        HopModel.reloadControls()
+        #endif
+        return .result()
+    }
+}
+
+/// Backs the "PC" toggle. Turning it on moves the AirPods to the PC. Tapping
+/// it while it's lit does nothing: the lit tile already is where they are,
+/// and the reload puts it back on.
+@available(iOS 18.0, *)
+struct SelectPCIntent: SetValueIntent, AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Select PC"
+    static let openAppWhenRun = false
+    static let isDiscoverable = false
+
+    @Parameter(title: "Selected")
+    var value: Bool
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        #if HOP_APP
+        if value { _ = await HopModel.shared.runShortcut(to: .pc) }
+        HopModel.reloadControls()
+        #endif
+        return .result()
+    }
+}
+
+/// Backs the "iPhone" toggle; same behaviour as `SelectPCIntent`.
+@available(iOS 18.0, *)
+struct SelectIPhoneIntent: SetValueIntent, AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Select iPhone"
+    static let openAppWhenRun = false
+    static let isDiscoverable = false
+
+    @Parameter(title: "Selected")
+    var value: Bool
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        #if HOP_APP
+        if value { _ = await HopModel.shared.runShortcut(to: .iPhone) }
+        HopModel.reloadControls()
         #endif
         return .result()
     }

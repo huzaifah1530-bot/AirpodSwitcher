@@ -45,6 +45,16 @@ final class HopModel {
 
     /// Rules the user just changed, shown until the PC confirms them.
     private var localRules: Rules?
+    /// PC volume while the user drags, so the PC's echoes don't fight the finger.
+    private var localPCVolume: Double?
+    private(set) var mixer: [MixerApp] = []
+    /// Per-app levels being dragged, keyed by app id.
+    private var localAppLevels: [String: Double] = [:]
+
+    @ObservationIgnored private var lastVolumeSend = Date.distantPast
+    @ObservationIgnored private var volumeSettleTask: Task<Void, Never>?
+    @ObservationIgnored private var mixerTask: Task<Void, Never>?
+    @ObservationIgnored private var appSettleTasks: [String: Task<Void, Never>] = [:]
 
     @ObservationIgnored private var session: LinkSession?
     @ObservationIgnored private var connectTask: Task<Bool, Never>?
@@ -159,6 +169,9 @@ final class HopModel {
         session.onState = { [weak self] state in
             self?.apply(state)
         }
+        session.onMixer = { [weak self] apps in
+            self?.mixer = apps
+        }
         session.onClose = { [weak self, weak session] _ in
             guard let self, let session else { return }
             self.sessionClosed(session)
@@ -173,10 +186,17 @@ final class HopModel {
         if place != before { reloadControls() }
     }
 
-    /// Asks Control Center to re-read the AirPods toggle's state.
     private func reloadControls() {
+        Self.reloadControls()
+    }
+
+    /// Asks Control Center to re-read every Hop control, so the lit tile
+    /// follows the AirPods.
+    nonisolated static func reloadControls() {
         if #available(iOS 18.0, *) {
-            ControlCenter.shared.reloadControls(ofKind: HopControlKind.location)
+            for kind in [HopControlKind.location, HopControlKind.toPC, HopControlKind.toIPhone] {
+                ControlCenter.shared.reloadControls(ofKind: kind)
+            }
         }
     }
 
@@ -296,6 +316,71 @@ final class HopModel {
         return arrived
             ? "\(device.name) is back on your iPhone."
             : "\(deskName) let go of \(device.name). Play something on your iPhone, or choose them in Control Center."
+    }
+
+    // MARK: Volume
+
+    var pcVolume: Double? { localPCVolume ?? desk?.volume }
+
+    /// Sends at most ~16 updates a second while dragging, and always the final value.
+    func setPCVolume(_ level: Double, final: Bool) {
+        let level = min(max(level, 0), 1)
+        localPCVolume = level
+        volumeSettleTask?.cancel()
+        if final || Date().timeIntervalSince(lastVolumeSend) > 0.06 {
+            lastVolumeSend = Date()
+            session?.send(.setVolume(level))
+        }
+        if final {
+            // Hand back to the PC's reported value once it has caught up.
+            volumeSettleTask = Task {
+                try? await Task.sleep(for: .seconds(1.2))
+                if !Task.isCancelled { self.localPCVolume = nil }
+            }
+        }
+    }
+
+    /// The mixer rows, with any level the user is dragging laid over the PC's.
+    var mixerApps: [MixerApp] {
+        mixer.map { app in
+            guard let level = localAppLevels[app.id] else { return app }
+            return MixerApp(id: app.id, name: app.name, level: level, muted: app.muted)
+        }
+    }
+
+    func setAppVolume(_ app: MixerApp, level: Double, final: Bool) {
+        localAppLevels[app.id] = level
+        appSettleTasks[app.id]?.cancel()
+        if final || Date().timeIntervalSince(lastVolumeSend) > 0.06 {
+            lastVolumeSend = Date()
+            session?.send(.setAppVolume(id: app.id, level: level, muted: nil))
+        }
+        if final {
+            appSettleTasks[app.id] = Task {
+                try? await Task.sleep(for: .seconds(1.2))
+                if !Task.isCancelled { self.localAppLevels[app.id] = nil }
+            }
+        }
+    }
+
+    func toggleMute(_ app: MixerApp) {
+        session?.send(.setAppVolume(id: app.id, level: nil, muted: !app.muted))
+    }
+
+    /// Polls the PC's mixer while the mixer sheet is open.
+    func startMixer() {
+        mixerTask?.cancel()
+        mixerTask = Task {
+            while !Task.isCancelled {
+                self.session?.send(.mixer)
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    func stopMixer() {
+        mixerTask?.cancel()
+        mixerTask = nil
     }
 
     // MARK: Settings

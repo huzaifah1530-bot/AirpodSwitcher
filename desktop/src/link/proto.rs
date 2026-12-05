@@ -94,6 +94,17 @@ pub struct DeviceInfo {
     pub on_pc: bool,
 }
 
+/// One row of the PC's volume mixer.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MixerApp {
+    /// Process id, or `system` for System Sounds.
+    pub id: String,
+    pub name: String,
+    pub level: f32,
+    pub muted: bool,
+}
+
 /// Encrypted messages from the phone.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(tag = "t", rename_all = "kebab-case", rename_all_fields = "camelCase")]
@@ -111,6 +122,17 @@ pub enum PhoneMsg {
     },
     SetPreferred { device_id: String },
     SetRules { rules: Rules },
+    /// Master volume of the PC's default output, 0.0–1.0.
+    SetVolume { level: f32 },
+    /// Ask for a `mixer` reply (the phone polls while its mixer is open).
+    Mixer,
+    SetAppVolume {
+        id: String,
+        #[serde(default)]
+        level: Option<f32>,
+        #[serde(default)]
+        muted: Option<bool>,
+    },
     /// The phone is forgetting this PC; drop its pairing too.
     Unpair,
     Ping,
@@ -131,7 +153,11 @@ pub enum DeskMsg {
         #[serde(skip_serializing_if = "Option::is_none")]
         busy: Option<String>,
         app_version: String,
+        /// Master volume of the default output, 0.0–1.0.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        volume: Option<f32>,
     },
+    Mixer { apps: Vec<MixerApp> },
     Result {
         rid: u32,
         ok: bool,

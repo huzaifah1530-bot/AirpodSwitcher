@@ -111,6 +111,13 @@ mod cli {
             "--list" => list(),
             "--connect" | "--disconnect" => switch(&args[0], args.get(1).map(String::as_str)),
             "--meter" => meter(),
+            "--mixer" => {
+                println!("Master volume: {:?}", hop::volume::master());
+                for app in hop::volume::apps() {
+                    println!("{:<8} {:<36} {:>4.0}%{}", app.id, app.name, app.level * 100.0, if app.muted { "  muted" } else { "" });
+                }
+                0
+            }
             "--firewall" => {
                 println!("Firewall: {:?}", hop::firewall::status());
                 0
