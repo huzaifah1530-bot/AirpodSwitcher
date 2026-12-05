@@ -2,24 +2,38 @@ import SwiftUI
 
 /// A volume row built on the system `Slider`, so it gets the native look
 /// (Liquid Glass on iOS 26, the classic slider before that).
+///
+/// When the level changes from outside (keys on the PC, the iPhone's volume
+/// buttons), the thumb glides to the new position instead of jumping. The
+/// system slider doesn't animate value changes itself, so the glide is
+/// interpolated frame by frame.
 struct VolumeSlider: View {
     let value: Double
     let onChange: (_ value: Double, _ final: Bool) -> Void
 
+    /// The finger's position while dragging.
     @State private var dragging: Double?
+    /// The in-between position during a glide.
+    @State private var gliding: Double?
+    @State private var glide: Task<Void, Never>?
+
+    private static let glideDuration: Double = 0.38
 
     var body: some View {
         Slider(
             value: Binding(
-                get: { dragging ?? value },
+                get: { dragging ?? gliding ?? value },
                 set: { newValue in
+                    stopGlide()
                     dragging = newValue
                     onChange(newValue, false)
                 }
             ),
             in: 0...1,
             onEditingChanged: { editing in
-                if !editing {
+                if editing {
+                    stopGlide()
+                } else {
                     onChange(dragging ?? value, true)
                     dragging = nil
                 }
@@ -27,6 +41,39 @@ struct VolumeSlider: View {
         )
         .tint(.accentColor)
         .accessibilityLabel("Volume")
+        .onChange(of: value) { old, new in
+            // The user's own drag already shows where the thumb is.
+            guard dragging == nil else { return }
+            startGlide(from: gliding ?? old, to: new)
+        }
+        .onDisappear { stopGlide() }
+    }
+
+    private func startGlide(from start: Double, to end: Double) {
+        glide?.cancel()
+        guard abs(end - start) > 0.004 else {
+            gliding = nil
+            return
+        }
+        gliding = start
+        glide = Task { @MainActor in
+            let began = Date()
+            while !Task.isCancelled {
+                let t = min(Date().timeIntervalSince(began) / Self.glideDuration, 1)
+                // Ease-out quint: quick to respond, soft landing.
+                let eased = 1 - pow(1 - t, 5)
+                gliding = start + (end - start) * eased
+                if t >= 1 { break }
+                try? await Task.sleep(for: .milliseconds(8))
+            }
+            if !Task.isCancelled { gliding = nil }
+        }
+    }
+
+    private func stopGlide() {
+        glide?.cancel()
+        glide = nil
+        gliding = nil
     }
 }
 
