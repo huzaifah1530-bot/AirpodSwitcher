@@ -1,6 +1,7 @@
 name: Release
 # Manual only. Builds both apps from the chosen ref and publishes a GitHub
-# Release with the .ipa and the Windows zip attached. Never runs on push.
+# Release with the .ipa, the Windows installer and the portable zip.
+# Never runs on push.
 on:
   workflow_dispatch:
     inputs:
@@ -24,14 +25,25 @@ jobs:
           rustup default stable
       - run: cargo test --locked
       - run: cargo build --release --locked
-      - shell: pwsh
+      - name: Installer and portable zip
+        shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path target/release/hop-listener.exe -DestinationPath "dist/Hop-Windows.zip"
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Null }
+          & $iscc /Qp "/DAppVersion=$version" installer\hop.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+          Move-Item "dist\Hop-Setup-$version.exe" "dist\Hop-Setup.exe"
+          New-Item -ItemType Directory -Force dist\portable | Out-Null
+          Copy-Item target\release\Hop.exe dist\portable\HopPortable.exe
+          Copy-Item installer\portable-readme.txt dist\portable\README.txt
+          Compress-Archive -Path dist\portable\* -DestinationPath dist\Hop-Portable.zip
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: desktop/dist/Hop-Windows.zip
+          path: |
+            desktop/dist/Hop-Setup.exe
+            desktop/dist/Hop-Portable.zip
 
   ios:
     runs-on: macos-26
@@ -65,5 +77,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          gh release create "$TAG" assets/Hop.ipa assets/Hop-Windows.zip \
+          gh release create "$TAG" assets/Hop.ipa assets/Hop-Setup.exe assets/Hop-Portable.zip \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Hop $TAG" --generate-notes

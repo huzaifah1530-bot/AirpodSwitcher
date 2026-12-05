@@ -1,6 +1,7 @@
 name: Windows Build
-# Lints, tests and builds the tray listener. The .exe is zipped and uploaded
-# as a workflow artifact; nothing is published.
+# Lints, tests and builds Hop for Windows, then uploads the installer
+# (Hop-Setup-x.y.z.exe) and the portable zip as workflow artifacts.
+# Nothing is published.
 on:
   push:
     branches: [main]
@@ -21,7 +22,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build hop-listener.exe
+    name: Build installer and portable
     runs-on: windows-latest
     defaults:
       run:
@@ -51,17 +52,47 @@ jobs:
       - name: Build release
         run: cargo build --release --locked
 
-      - name: Zip
+      - name: Read version
         shell: pwsh
         run: |
           $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path target/release/hop-listener.exe -DestinationPath "dist/Hop-Windows-$version.zip"
-          Get-Item dist/*.zip | Select-Object Name, Length
 
-      - uses: actions/upload-artifact@v4
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y | Out-Null
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc /Qp "/DAppVersion=$env:VERSION" installer\hop.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+          Get-Item "dist\Hop-Setup-$env:VERSION.exe" | Select-Object Name, Length
+
+      - name: Build portable zip
+        shell: pwsh
+        run: |
+          $stage = "dist\portable"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item target\release\Hop.exe "$stage\HopPortable.exe"
+          Copy-Item installer\portable-readme.txt "$stage\README.txt"
+          Compress-Archive -Path "$stage\*" -DestinationPath "dist\Hop-Portable-$env:VERSION.zip" -Force
+          Get-Item "dist\Hop-Portable-$env:VERSION.zip" | Select-Object Name, Length
+
+      # archive: false uploads each file as-is, so the installer downloads as
+      # a runnable .exe rather than a zip around it.
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
         with:
-          name: Hop-Windows-${{ env.VERSION }}
-          path: desktop/dist/*.zip
+          path: desktop/dist/Hop-Setup-${{ env.VERSION }}.exe
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload portable
+        uses: actions/upload-artifact@v7
+        with:
+          path: desktop/dist/Hop-Portable-${{ env.VERSION }}.zip
+          archive: false
           if-no-files-found: error

@@ -33,5 +33,7 @@ pub mod tray;
 pub mod util;
 #[cfg(windows)]
 pub mod volume;
+#[cfg(windows)]
+pub mod window;
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");

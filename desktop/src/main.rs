@@ -1,81 +1,92 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
-//! Hop for Windows. With no arguments it runs as a tray listener. A few
-//! command-line verbs exist for diagnosing Bluetooth on a given machine:
+//! Hop for Windows. With no arguments it opens its window and lives in the
+//! tray; `--background` (used at login) starts in the tray only.
 //!
-//!   hop-listener --list
-//!   hop-listener --connect "AirPods"
-//!   hop-listener --disconnect "AirPods"
-//!   hop-listener --meter
+//! Other verbs, for the installer and for diagnosing Bluetooth:
+//!
+//!   Hop --quit              close a running Hop
+//!   Hop --uninstall         remove Start-with-Windows and close Hop
+//!   Hop --list              paired Bluetooth audio devices
+//!   Hop --connect AirPods   / --disconnect AirPods
+//!   Hop --meter             audio-activity readings
+//!   Hop --mixer             per-app volumes
+//!   Hop --firewall          firewall status
 
 #[cfg(windows)]
 fn main() {
-    use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
-    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
-    use windows::core::w;
-
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if !args.is_empty() {
+    let background = args.iter().any(|a| a == hop::autostart::BACKGROUND_FLAG);
+    if args.iter().any(|a| a != hop::autostart::BACKGROUND_FLAG) {
         std::process::exit(cli::run(&args));
     }
+    gui(background);
+}
 
-    // Opened straight from a downloaded zip: move to a permanent home first,
-    // closing any Hop that's already running (it may be an older version).
-    if !cfg!(debug_assertions) && hop::install::running_from_temp() {
-        let lock = hop::install::take_instance_lock();
-        if let Some(lock) = lock {
-            unsafe {
-                let _ = windows::Win32::Foundation::CloseHandle(lock);
-            }
+#[cfg(windows)]
+fn gui(background: bool) {
+    use hop::install::{self, Instance, Mode};
+    use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
+    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_ICONINFORMATION, MessageBoxW};
+    use windows::core::w;
+
+    let message = |text: &str, icon| {
+        let text = hop::util::wide(text);
+        unsafe { MessageBoxW(None, windows::core::PCWSTR(text.as_ptr()), w!("Hop"), icon) };
+    };
+
+    let mode = install::mode();
+    if !cfg!(debug_assertions) && install::running_from_temp() {
+        if mode == Mode::Portable {
+            // Its data folder would vanish with the Temp folder.
+            message("Extract HopPortable.exe from the zip first, then run it from the folder you extracted it to.", MB_ICONINFORMATION);
+            return;
         }
-        if let Err(e) = hop::install::install_and_relaunch() {
-            let text = hop::util::wide(&format!("Hop couldn't install itself.\n\n{e}"));
-            unsafe { MessageBoxW(None, windows::core::PCWSTR(text.as_ptr()), w!("Hop"), MB_ICONERROR) };
+        // A bare exe opened from a zip: install it properly instead.
+        install::quit_running();
+        if let Err(e) = install::install_and_relaunch() {
+            message(&format!("Hop couldn't install itself.\n\n{e}"), MB_ICONERROR);
         }
         return;
     }
 
-    // One listener per user session; a newly launched copy replaces the old one.
-    let Some(_instance) = hop::install::take_instance_lock() else {
-        return;
+    // Launching Hop again just brings the running one forward; a different
+    // copy (an upgrade, or portable vs installed) takes over from it.
+    let _instance = match install::acquire() {
+        Instance::Primary(handle) => handle,
+        Instance::AlreadyRunning | Instance::Busy => return,
     };
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
     let _com = hop::util::ComGuard::apartment();
-    hop::log!("Hop {} starting from {}", hop::APP_VERSION, std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default());
+    hop::log!("Hop {} starting ({mode:?}) from {}", hop::APP_VERSION, std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default());
 
-    // Fix the firewall before listening, so Windows' own prompt never appears
-    // (dismissing that prompt is what silently blocks the iPhone).
-    if hop::firewall::status() == hop::firewall::Status::Blocked {
-        use windows::Win32::UI::WindowsAndMessaging::{IDOK, MB_ICONINFORMATION, MB_OKCANCEL};
-        hop::log!("firewall: inbound connections are blocked");
-        let text = w!(
-            "Windows Firewall is blocking your iPhone from reaching Hop.\n\nChoose OK, then Yes when Windows asks, to allow Hop on private networks."
-        );
-        if unsafe { MessageBoxW(None, text, w!("Hop"), MB_OKCANCEL | MB_ICONINFORMATION) } == IDOK {
-            match hop::firewall::request_fix() {
-                Ok(()) => hop::log!("firewall: allow rule added"),
-                Err(e) => hop::log!("firewall: not fixed: {e}"),
-            }
-        }
+    if mode == Mode::Installed {
+        install::remove_legacy_files();
     }
-
-    if !cfg!(debug_assertions) {
-        // Don't register target\debug builds to run at login.
+    if mode != Mode::Portable && !cfg!(debug_assertions) {
+        // Portable copies and dev builds don't register themselves at login.
         hop::autostart::ensure_default();
     }
+
     let engine = hop::engine::Engine::new();
-    if let Err(e) = hop::server::start(std::sync::Arc::clone(&engine)) {
-        hop::log!("server failed to start: {e}");
-        let text = hop::util::wide(&format!("Hop couldn't start listening on the network.\n\n{e}"));
-        unsafe { MessageBoxW(None, windows::core::PCWSTR(text.as_ptr()), w!("Hop"), MB_ICONERROR) };
-        return;
+    // Listening without a firewall rule makes Windows show its own prompt,
+    // and dismissing that blocks the iPhone for good. So when the rule is
+    // missing, Hop asks first and only then starts the server.
+    let firewall_ok = hop::firewall::status() != hop::firewall::Status::Blocked;
+    if firewall_ok {
+        hop::server::ensure_started(&engine);
+    } else {
+        hop::log!("firewall: inbound connections are blocked; asking before listening");
     }
     let monitor = std::sync::Arc::clone(&engine);
     std::thread::spawn(move || monitor.run_monitor());
 
-    hop::tray::run(std::sync::Arc::clone(&engine));
+    hop::tray::run(
+        std::sync::Arc::clone(&engine),
+        hop::tray::Startup { open_window: !background, firewall_sheet: !firewall_ok },
+    );
     engine.stop();
     hop::log!("Hop stopped");
 }
@@ -96,6 +107,14 @@ mod cli {
             let _ = AttachConsole(ATTACH_PARENT_PROCESS);
         }
         let _com = hop::util::ComGuard::multithreaded();
+        match args[0].as_str() {
+            "--quit" => return if hop::install::quit_running() { 0 } else { 1 },
+            "--uninstall" => {
+                hop::autostart::remove_if_ours();
+                return if hop::install::quit_running() { 0 } else { 1 };
+            }
+            _ => {}
+        }
         if args[0] == "--allow-firewall" {
             // Run elevated by the tray app; no console to talk to.
             return match hop::firewall::apply_allow_rule() {
@@ -127,7 +146,9 @@ mod cli {
                 0
             }
             _ => {
-                println!("usage: hop-listener [--list | --connect NAME | --disconnect NAME | --meter | --firewall | --version]");
+                println!(
+                    "usage: Hop [--background | --quit | --uninstall | --list | --connect NAME | --disconnect NAME | --meter | --mixer | --firewall | --version]"
+                );
                 2
             }
         }

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
+<title>Hop</title>
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M7.5 19.5a9 9 0 0 1 17 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="6" cy="23" r="3.2" fill="none" stroke="currentColor" stroke-width="2.2"/>
+        <circle cx="26" cy="23" r="4.2" fill="currentColor"/>
+      </svg>
+      <span>Hop</span>
+    </div>
+    <button class="icon-button" id="openSettings" title="Settings" aria-label="Settings"><span class="glyph">&#xE713;</span></button>
+  </header>
+
+  <div id="alerts" class="alerts"></div>
+
+  <section class="hero card" id="hero">
+    <div class="hero-art" id="heroArt" aria-hidden="true">
+      <svg viewBox="0 0 168 120" class="buds">
+        <defs>
+          <linearGradient id="budFill" x1="0" y1="0" x2="0.35" y2="1">
+            <stop offset="0" stop-color="#ffffff"/>
+            <stop offset="0.55" stop-color="#f1f1f4"/>
+            <stop offset="1" stop-color="#d9dae0"/>
+          </linearGradient>
+          <linearGradient id="tipFill" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#e9eaee"/>
+            <stop offset="1" stop-color="#c9cbd2"/>
+          </linearGradient>
+          <filter id="budShadow" x="-30%" y="-30%" width="160%" height="170%">
+            <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity="0.22"/>
+          </filter>
+          <g id="bud">
+            <rect x="44" y="44" width="17" height="64" rx="8.5" transform="rotate(-10 52 76)" fill="url(#budFill)" stroke="rgba(0,0,0,0.08)"/>
+            <ellipse cx="47" cy="42" rx="25" ry="23" transform="rotate(-18 47 42)" fill="url(#budFill)" stroke="rgba(0,0,0,0.08)"/>
+            <ellipse cx="68" cy="38" rx="9.5" ry="12" transform="rotate(-18 68 38)" fill="url(#tipFill)" stroke="rgba(0,0,0,0.08)"/>
+            <rect x="38" y="31" width="10" height="5" rx="2.5" transform="rotate(-18 43 33)" fill="#2b2c30" opacity="0.85"/>
+            <rect x="53" y="98" width="6" height="4" rx="2" transform="rotate(-10 56 100)" fill="#9a9ca4" opacity="0.7"/>
+          </g>
+        </defs>
+        <g filter="url(#budShadow)">
+          <use href="#bud" transform="translate(4 0)"/>
+          <use href="#bud" transform="translate(164 0) scale(-1 1)"/>
+        </g>
+      </svg>
+    </div>
+    <div class="hero-text">
+      <div class="device-picker" id="devicePicker">
+        <button class="device-name" id="deviceName" aria-haspopup="listbox">AirPods</button>
+        <div class="menu" id="deviceMenu" role="listbox" hidden></div>
+      </div>
+      <div class="status" id="status"><span class="dot"></span><span id="statusText">Looking for headphones…</span></div>
+    </div>
+    <button class="button accent large" id="primary">Connect</button>
+  </section>
+
+  <section class="group">
+    <div class="group-header">
+      <h2>iPhones</h2>
+      <button class="link-button" id="pairButton"><span class="glyph">&#xE710;</span>Pair an iPhone</button>
+    </div>
+    <div class="card list" id="phones"></div>
+  </section>
+
+  <section class="group">
+    <div class="group-header"><h2>Automatic switching</h2></div>
+    <div class="card list">
+      <div class="row">
+        <span class="row-icon glyph">&#xE767;</span>
+        <div class="row-text">
+          <div class="row-title">Connect when this PC plays audio</div>
+          <div class="row-sub">Takes your AirPods from the iPhone as soon as sound starts here</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="autoClaim"><span></span></label>
+      </div>
+      <div class="row">
+        <span class="row-icon glyph">&#xE916;</span>
+        <div class="row-text">
+          <div class="row-title">Release when this PC is quiet</div>
+          <div class="row-sub">Frees your AirPods for the iPhone after a stretch of silence</div>
+        </div>
+        <div class="select" id="idleSelect">
+          <button class="select-button" id="idleButton"><span id="idleLabel">Never</span><span class="glyph chevron">&#xE70D;</span></button>
+          <div class="menu right" id="idleMenu" hidden></div>
+        </div>
+      </div>
+      <div class="row">
+        <span class="row-icon glyph">&#xE7F6;</span>
+        <div class="row-text">
+          <div class="row-title">Make AirPods the default output</div>
+          <div class="row-sub">Switches Windows' sound to them when they connect</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="makeDefault"><span></span></label>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer" id="footer"></footer>
+</div>
+
+<!-- Sheets -->
+<div class="smoke" id="smoke" hidden></div>
+
+<div class="sheet" id="sheet-pairing" role="dialog" aria-modal="true" aria-labelledby="pairTitle" hidden>
+  <div class="sheet-body" id="pairBody">
+    <div class="sheet-hero">
+      <div class="badge"><span class="glyph">&#xE8EA;</span></div>
+    </div>
+    <h3 id="pairTitle">Pair an iPhone</h3>
+    <p class="sheet-text" id="pairText">On your iPhone, open Hop, choose this PC, and enter this code.</p>
+    <div class="code" id="code" aria-live="polite"></div>
+    <div class="countdown"><div class="countdown-bar" id="countdownBar"></div></div>
+    <div class="countdown-label" id="countdownLabel"></div>
+  </div>
+  <div class="sheet-body success" id="pairSuccess" hidden>
+    <div class="check">
+      <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
+    </div>
+    <h3 id="pairedTitle">iPhone paired</h3>
+    <p class="sheet-text">You can move your AirPods from your iPhone now.</p>
+  </div>
+  <div class="sheet-footer">
+    <button class="button" id="pairNew" hidden>Get a new code</button>
+    <button class="button" id="pairClose">Cancel</button>
+  </div>
+</div>
+
+<div class="sheet" id="sheet-firewall" role="dialog" aria-modal="true" aria-labelledby="fwTitle" hidden>
+  <div class="sheet-body">
+    <div class="sheet-hero"><div class="badge warn"><span class="glyph">&#xEA18;</span></div></div>
+    <h3 id="fwTitle">Let your iPhone connect</h3>
+    <p class="sheet-text">Windows Firewall is blocking connections to Hop. Allow Hop on private networks so your iPhone can reach this PC.</p>
+    <p class="sheet-note" id="fwError" hidden></p>
+  </div>
+  <div class="sheet-footer">
+    <button class="button" id="fwLater">Not now</button>
+    <button class="button accent" id="fwAllow"><span class="glyph uac">&#xEA18;</span>Allow</button>
+  </div>
+</div>
+
+<div class="sheet" id="sheet-settings" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
+  <div class="sheet-body left">
+    <h3 id="setTitle">Settings</h3>
+    <div class="list plain">
+      <div class="row">
+        <div class="row-text"><div class="row-title">Start with Windows</div><div class="row-sub">Hop waits in the tray so your iPhone can always reach it</div></div>
+        <label class="switch"><input type="checkbox" id="autostart"><span></span></label>
+      </div>
+      <button class="row action" data-open="bluetooth">
+        <div class="row-text"><div class="row-title">Bluetooth settings</div><div class="row-sub">Pair AirPods with this PC</div></div>
+        <span class="glyph trailing">&#xE8A7;</span>
+      </button>
+      <button class="row action" data-open="sound">
+        <div class="row-text"><div class="row-title">Sound settings</div></div>
+        <span class="glyph trailing">&#xE8A7;</span>
+      </button>
+      <button class="row action" data-open="logs">
+        <div class="row-text"><div class="row-title">Open log folder</div><div class="row-sub" id="dataDir"></div></div>
+        <span class="glyph trailing">&#xE8A7;</span>
+      </button>
+      <button class="row action" data-open="releases">
+        <div class="row-text"><div class="row-title">Get Hop for iPhone</div><div class="row-sub">Downloads and updates on GitHub</div></div>
+        <span class="glyph trailing">&#xE8A7;</span>
+      </button>
+    </div>
+    <div class="about" id="about"></div>
+  </div>
+  <div class="sheet-footer split">
+    <button class="button subtle danger" id="quit">Quit Hop</button>
+    <button class="button accent" id="settingsDone">Done</button>
+  </div>
+</div>
+
+<div class="sheet" id="sheet-forget" role="dialog" aria-modal="true" aria-labelledby="forgetTitle" hidden>
+  <div class="sheet-body">
+    <h3 id="forgetTitle">Forget this iPhone?</h3>
+    <p class="sheet-text">It will need a new pairing code before it can move your AirPods again.</p>
+  </div>
+  <div class="sheet-footer">
+    <button class="button" id="forgetCancel">Cancel</button>
+    <button class="button accent danger-fill" id="forgetConfirm">Forget</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden>
+  <span class="glyph" id="toastIcon">&#xE73E;</span>
+  <div><div class="toast-title" id="toastTitle"></div><div class="toast-text" id="toastText"></div></div>
+</div>
+
+<script>/*__JS__*/</script>
+</body>
+</html>

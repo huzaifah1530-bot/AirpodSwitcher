@@ -20,14 +20,33 @@ const PAIRING_TIMEOUT: Duration = Duration::from_secs(180);
 /// The phone pings every 20 s while it's in the foreground.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(65);
 
+static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn is_started() -> bool {
+    STARTED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Starts the server once; later calls do nothing. Errors are reported as a notice.
+pub fn ensure_started(engine: &Arc<Engine>) {
+    if STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    if let Err(e) = start(Arc::clone(engine)) {
+        crate::log!("server failed to start: {e}");
+        STARTED.store(false, std::sync::atomic::Ordering::SeqCst);
+        engine.notice("Hop can't listen on the network", e.to_string());
+    }
+}
+
 /// Binds the listener and starts the accept and mDNS threads. Returns the port.
-pub fn start(engine: Arc<Engine>) -> std::io::Result<u16> {
+fn start(engine: Arc<Engine>) -> std::io::Result<u16> {
     let listener = TcpListener::bind(("0.0.0.0", DEFAULT_PORT)).or_else(|e| {
         crate::log!("server: port {DEFAULT_PORT} unavailable ({e}), using a random port");
         TcpListener::bind(("0.0.0.0", 0))
     })?;
     let port = listener.local_addr()?.port();
     crate::log!("server: listening on {port}");
+    engine.set_port(port);
 
     let accept_engine = Arc::clone(&engine);
     thread::spawn(move || {
@@ -193,7 +212,7 @@ fn serve(engine: &Arc<Engine>, mut stream: TcpStream) -> std::io::Result<()> {
     });
 
     let _ = tx.send(engine.state_msg());
-    let client = engine.register_client(tx.clone());
+    let client = engine.register_client(&hello.device_id, tx.clone());
     stream.set_read_timeout(Some(IDLE_TIMEOUT))?;
     let mut opener = Opener::new(&keys.phone_to_desk);
     let result = (|| -> std::io::Result<()> {

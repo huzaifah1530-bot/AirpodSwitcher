@@ -51,13 +51,27 @@ pub enum Origin {
 
 pub enum UiEvent {
     Refresh,
+    /// A short notice: shown in the window if it's open, otherwise as a notification.
     Balloon { title: String, text: String },
+    /// A code is showing; the window should open with the pairing sheet.
+    PairingStarted { phone_name: Option<String> },
+    /// A phone finished pairing.
+    Paired { name: String },
 }
 
 struct Pairing {
     code: String,
     expires: Instant,
     failures: u8,
+    phone_name: Option<String>,
+}
+
+/// The code currently on screen.
+#[derive(Clone)]
+pub struct PairingInfo {
+    pub code: String,
+    pub seconds_left: u64,
+    pub phone_name: Option<String>,
 }
 
 #[derive(Default)]
@@ -84,9 +98,16 @@ pub struct Snapshot {
     pub pc_playing: bool,
     pub busy: Option<Op>,
     pub rules: Rules,
-    pub pairing_code: Option<String>,
+    pub pairing: Option<PairingInfo>,
     pub phones: Vec<PairedPhone>,
-    pub phones_online: usize,
+    /// Device ids of phones connected right now.
+    pub online: Vec<String>,
+    pub volume: Option<f32>,
+}
+
+struct Client {
+    device_id: String,
+    tx: Sender<DeskMsg>,
 }
 
 pub struct Engine {
@@ -96,8 +117,9 @@ pub struct Engine {
     phones: Mutex<Vec<PairedPhone>>,
     config: Mutex<Config>,
     live: Mutex<Live>,
-    clients: Mutex<HashMap<u64, Sender<DeskMsg>>>,
+    clients: Mutex<HashMap<u64, Client>>,
     next_client: AtomicU64,
+    port: std::sync::atomic::AtomicU16,
     ui: OnceLock<Box<dyn Fn(UiEvent) + Send + Sync>>,
     stopping: AtomicBool,
 }
@@ -146,6 +168,7 @@ impl Engine {
             live: Mutex::new(Live { devices, ..Live::default() }),
             clients: Mutex::new(HashMap::new()),
             next_client: AtomicU64::new(1),
+            port: std::sync::atomic::AtomicU16::new(0),
             ui: OnceLock::new(),
             stopping: AtomicBool::new(false),
         })
@@ -153,6 +176,16 @@ impl Engine {
 
     pub fn key(&self) -> &KeyPair {
         &self.key
+    }
+
+    /// TCP port the server listens on; 0 until it has started.
+    pub fn port(&self) -> u16 {
+        self.port.load(Ordering::Relaxed)
+    }
+
+    pub fn set_port(&self, port: u16) {
+        self.port.store(port, Ordering::Relaxed);
+        self.ui(UiEvent::Refresh);
     }
 
     pub fn set_ui(&self, f: impl Fn(UiEvent) + Send + Sync + 'static) {
@@ -174,6 +207,11 @@ impl Engine {
         lock(&self.clients).clear();
     }
 
+    /// Hop's own notice, routed by the tray to the window or a notification.
+    pub fn notice(&self, title: impl Into<String>, text: impl Into<String>) {
+        self.balloon(title, text);
+    }
+
     // ---- state ---------------------------------------------------------
 
     pub fn snapshot(&self) -> Snapshot {
@@ -185,9 +223,14 @@ impl Engine {
             pc_playing: live.pc_playing,
             busy: live.busy,
             rules: config.rules,
-            pairing_code: live.pairing.as_ref().filter(|p| p.expires > Instant::now()).map(|p| p.code.clone()),
+            pairing: live.pairing.as_ref().filter(|p| p.expires > Instant::now()).map(|p| PairingInfo {
+                code: p.code.clone(),
+                seconds_left: p.expires.saturating_duration_since(Instant::now()).as_secs(),
+                phone_name: p.phone_name.clone(),
+            }),
             phones: lock(&self.phones).clone(),
-            phones_online: lock(&self.clients).len(),
+            online: lock(&self.clients).values().map(|c| c.device_id.clone()).collect(),
+            volume: live.volume,
         }
     }
 
@@ -214,7 +257,7 @@ impl Engine {
     /// Pushes fresh state to every phone and redraws the tray.
     pub fn changed(&self) {
         let msg = self.state_msg();
-        lock(&self.clients).retain(|_, tx| tx.send(msg.clone()).is_ok());
+        lock(&self.clients).retain(|_, c| c.tx.send(msg.clone()).is_ok());
         self.ui(UiEvent::Refresh);
     }
 
@@ -235,9 +278,9 @@ impl Engine {
         }
     }
 
-    pub fn register_client(&self, tx: Sender<DeskMsg>) -> u64 {
+    pub fn register_client(&self, device_id: &str, tx: Sender<DeskMsg>) -> u64 {
         let id = self.next_client.fetch_add(1, Ordering::Relaxed);
-        lock(&self.clients).insert(id, tx);
+        lock(&self.clients).insert(id, Client { device_id: device_id.to_string(), tx });
         self.ui(UiEvent::Refresh);
         id
     }
@@ -257,11 +300,21 @@ impl Engine {
     pub fn begin_pairing(&self, phone_name: Option<&str>) {
         let code = {
             let mut live = lock(&self.live);
-            match &live.pairing {
-                Some(p) if p.expires > Instant::now() => p.code.clone(),
+            match live.pairing.as_mut() {
+                Some(p) if p.expires > Instant::now() => {
+                    if phone_name.is_some() {
+                        p.phone_name = phone_name.map(str::to_string);
+                    }
+                    p.code.clone()
+                }
                 _ => {
                     let code = pairing_code();
-                    live.pairing = Some(Pairing { code: code.clone(), expires: Instant::now() + PAIRING_TTL, failures: 0 });
+                    live.pairing = Some(Pairing {
+                        code: code.clone(),
+                        expires: Instant::now() + PAIRING_TTL,
+                        failures: 0,
+                        phone_name: phone_name.map(str::to_string),
+                    });
                     code
                 }
             }
@@ -270,8 +323,13 @@ impl Engine {
             // Lets examples/phone_sim.rs pair without a human. Never in release builds.
             crate::log!("pairing: debug code {code}");
         }
-        let who = phone_name.unwrap_or("your iPhone");
-        self.balloon(format!("Pairing code: {}", spaced(&code)), format!("Enter this code in Hop on {who}."));
+        self.ui(UiEvent::PairingStarted { phone_name: phone_name.map(str::to_string) });
+        self.ui(UiEvent::Refresh);
+    }
+
+    /// Withdraws the code on screen (the user closed the pairing sheet).
+    pub fn cancel_pairing(&self) {
+        lock(&self.live).pairing = None;
         self.ui(UiEvent::Refresh);
     }
 
@@ -307,7 +365,7 @@ impl Engine {
         }
         self.save_identity();
         crate::log!("pairing: paired {name}");
-        self.balloon(format!("{name} is paired"), "You can switch your AirPods from your iPhone now.");
+        self.ui(UiEvent::Paired { name: name.to_string() });
         self.ui(UiEvent::Refresh);
     }
 

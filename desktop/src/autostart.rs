@@ -7,9 +7,12 @@ use windows::core::w;
 const RUN_KEY: windows::core::PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const VALUE: windows::core::PCWSTR = w!("Hop");
 
+/// Starts in the tray without opening the window.
+pub const BACKGROUND_FLAG: &str = "--background";
+
 fn command_line() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
-    Some(format!("\"{}\"", exe.display()))
+    Some(format!("\"{}\" {BACKGROUND_FLAG}", exe.display()))
 }
 
 fn registered_value() -> Option<String> {
@@ -44,8 +47,18 @@ pub fn set_enabled(enabled: bool) {
     }
 }
 
+/// Removes the entry if it points at this copy (used by the uninstaller).
+pub fn remove_if_ours() {
+    let ours = std::env::current_exe().ok().map(|p| p.display().to_string().to_ascii_lowercase());
+    if let (Some(value), Some(ours)) = (registered_value(), ours)
+        && value.to_ascii_lowercase().contains(&ours)
+    {
+        set_enabled(false);
+    }
+}
+
 /// On first launch, opt in so the listener is there after a reboot. If the
-/// exe moved, repoint the entry instead of leaving a dead one.
+/// exe moved (or the entry predates `--background`), repoint it.
 pub fn ensure_default() {
     let marker = crate::util::data_dir().join(".autostart-set");
     if !marker.exists() {

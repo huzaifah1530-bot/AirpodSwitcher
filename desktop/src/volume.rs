@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use windows::Win32::Foundation::{CloseHandle, S_OK};
+use windows::Win32::Foundation::S_OK;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
     AudioSessionStateExpired, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, ISimpleAudioVolume,
@@ -12,8 +12,7 @@ use windows::Win32::Media::Audio::{
 };
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
-use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
-use windows::core::{Interface, PCWSTR, PWSTR};
+use windows::core::{Interface, PCWSTR};
 
 use crate::link::proto::MixerApp;
 use crate::util::{take_pwstr, wide};
@@ -105,23 +104,12 @@ pub fn set_app(id: &str, level: Option<f32>, muted: Option<bool>) -> Result<(), 
 
 /// "Google Chrome" from chrome.exe's version info, or "Chrome" from its file name.
 fn process_name(pid: u32) -> String {
-    let Some(path) = process_path(pid) else { return format!("App {pid}") };
+    let Some(path) = crate::util::process_path(pid) else { return format!("App {pid}") };
     file_description(&path).unwrap_or_else(|| {
         let stem = Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let mut chars = stem.chars();
         chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or(stem)
     })
-}
-
-fn process_path(pid: u32) -> Option<String> {
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let mut buf = [0u16; 1024];
-        let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
-        let _ = CloseHandle(handle);
-        ok.then(|| String::from_utf16_lossy(&buf[..len as usize]))
-    }
 }
 
 fn file_description(path: &str) -> Option<String> {

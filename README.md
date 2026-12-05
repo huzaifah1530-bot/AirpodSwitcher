@@ -3,7 +3,7 @@
 Move your AirPods between your iPhone and your Windows PC with one tap.
 
 - **Hop for iPhone** is a native SwiftUI app. It shows where your AirPods are, and you tap a device to move them there. It also adds Siri, Shortcuts and Action-button actions.
-- **Hop for Windows** is a single ~1 MB tray app with no window. It listens on your Wi-Fi for the phone and does the actual Bluetooth switching. It can also move the AirPods to the PC by itself when the PC starts playing audio.
+- **Hop for Windows** is a ~1 MB app that lives in the system tray. It listens on your Wi-Fi for the phone and does the actual Bluetooth switching. It can also move the AirPods to the PC by itself when the PC starts playing audio. Its window (Mica, Fluent design) is where you pair iPhones, see where the AirPods are, and set the automatic switching rules.
 
 ## How it works
 
@@ -20,11 +20,16 @@ Everything stays on your local network and is end-to-end encrypted. There's no a
 
 The builds come from GitHub Actions: open the **Actions** tab, pick the latest green run, and download its artifact. Once releases are published, they'll be on the [Releases](../../releases) page.
 
-**Windows** (`Hop-Windows-*.zip`)
-1. Run `hop-listener.exe`. You can open it straight from the zip: it copies itself to `%LOCALAPPDATA%\Programs\Hop` and restarts from there. A headphones icon appears in the system tray.
-2. Hop asks once to allow your iPhone through Windows Firewall. Choose **OK**, then **Yes**. If you skip it, use **Allow iPhone through Windows Firewall…** in the tray menu later.
-3. Your Wi-Fi network must be set to **Private** in Windows settings. On a Public network, the iPhone can't connect.
-4. Hop starts with Windows from then on. You can turn that off in the tray menu. Running a newer copy replaces the old one.
+**Windows: installer** (`Hop-Setup-*.exe`)
+1. Run it. It installs for your user only (no admin prompt) into `%LOCALAPPDATA%\Programs\Hop`, adds Hop to the Start menu, and registers an uninstaller under **Settings › Apps**.
+2. Hop opens and asks once to let your iPhone through Windows Firewall. Choose **Allow**, then **Yes**.
+3. Your Wi-Fi network must be set to **Private** in Windows settings. Hop warns you if it isn't.
+4. Hop starts with Windows from then on, in the tray. Turn that off in **Settings** in the Hop window. To update, run a newer installer.
+
+**Windows: portable** (`Hop-Portable-*.zip`)
+- Extract the zip anywhere (a USB stick works) and run `HopPortable.exe`. Nothing is installed. Its data lives in a `HopData` folder next to it, and it doesn't start with Windows unless you turn that on.
+
+Windows 10 needs the Microsoft Edge WebView2 Runtime for Hop's window. Windows 11 already has it.
 
 **iPhone** (`Hop-*.ipa`)
 1. Sideload it with AltStore, SideStore or Sideloadly.
@@ -32,23 +37,24 @@ The builds come from GitHub Actions: open the **Actions** tab, pick the latest g
 
 Your AirPods need to be paired with both the iPhone and the PC in the normal way first.
 
-## Tray menu
+## The Windows app
 
-- Connect or release the AirPods.
-- Pick which headphones Hop controls (if you have more than one pair).
-- Show a pairing code, or forget a paired iPhone.
-- Automatic switching options and Start with Windows.
-- Open log folder (`%APPDATA%\Hop`). Check the log there if a switch fails.
+- **Window** (click the tray icon): where the AirPods are, a one-click connect or release, paired iPhones, and the automatic switching rules. Pairing codes appear in a popup. Firewall and network problems show up as alerts with a fix button.
+- **Tray menu** (right-click): open Hop, connect or release, pairing code, settings, quit.
+- Closing the window keeps Hop running in the tray. Use **Quit Hop** to exit.
+- The log lives in `%APPDATA%\Hop` (Settings › Open log folder). Check it if a switch fails.
 
 ## Diagnostics
 
-`hop-listener.exe` also has a few command-line verbs:
+`Hop.exe` also has a few command-line verbs:
 
 ```
-hop-listener --list                 # paired Bluetooth audio devices and their state
-hop-listener --connect AirPods      # connect by (part of) the name
-hop-listener --disconnect AirPods
-hop-listener --meter                # what the audio-activity detector sees
+Hop --list                 # paired Bluetooth audio devices and their state
+Hop --connect AirPods      # connect by (part of) the name
+Hop --disconnect AirPods
+Hop --meter                # what the audio-activity detector sees
+Hop --mixer                # per-app volume levels
+Hop --firewall             # whether the iPhone can get through the firewall
 ```
 
 ## Building
@@ -58,7 +64,7 @@ There are four workflows in `.github/workflows`:
 | Workflow | Runs on | Output |
 |---|---|---|
 | `ios-build.yml` | `macos-26`, XcodeGen + `xcodebuild` | Unsigned `.ipa` artifact |
-| `desktop-build.yml` | `windows-latest`, clippy + tests + release build | `Hop-Windows-*.zip` artifact |
+| `desktop-build.yml` | `windows-latest`, clippy + tests + release build + Inno Setup | `Hop-Setup-*.exe` and `Hop-Portable-*.zip` artifacts |
 | `link-interop.yml` | `macos-26` | Checks the Swift crypto against the Rust test vectors |
 | `release.yml` | Manual only | Publishes a GitHub Release with both builds |
 
@@ -81,7 +87,12 @@ desktop/            Windows listener (Rust)
   src/activity.rs   PC audio activity
   src/engine.rs     state, rules, pairing
   src/server.rs     TCP server, handshake, mDNS upkeep
-  src/tray.rs       tray icon and menu
+  src/tray.rs       tray icon, menu, UI-thread message loop
+  src/window.rs     management window (WebView2 + Mica)
+  src/ui/           the window's HTML, CSS and JS
+  src/install.rs    installed / portable modes, single instance
+  installer/        Inno Setup script and portable readme
+  res/              icon, manifest, version resource
   interop/          crypto test vectors + Swift checker
 ios/Hop/            iPhone app (SwiftUI, XcodeGen)
 docs/protocol.md    wire protocol

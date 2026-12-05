@@ -23,7 +23,13 @@ use windows::core::{BSTR, Interface, PCWSTR, w};
 use crate::util::wide;
 
 const RULE_NAME: &str = "Hop (iPhone link)";
-const EXE_NAME: &str = "hop-listener.exe";
+/// File names any Hop has shipped under.
+const EXE_NAMES: [&str; 3] = ["hop.exe", "hopportable.exe", "hop-listener.exe"];
+
+fn is_hop_exe(path: &str) -> bool {
+    let name = std::path::Path::new(path.trim_matches('"')).file_name().map(|n| n.to_string_lossy().to_ascii_lowercase());
+    name.is_some_and(|n| EXE_NAMES.contains(&n.as_str()))
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Status {
@@ -130,7 +136,7 @@ pub fn apply_allow_rule() -> windows::core::Result<()> {
     let exe = current_exe().unwrap_or_default();
     let policy = policy()?;
     unsafe {
-        for r in rules(&policy)?.iter().filter(|r| r.inbound && r.block && r.enabled && r.app.to_ascii_lowercase().ends_with(EXE_NAME)) {
+        for r in rules(&policy)?.iter().filter(|r| r.inbound && r.block && r.enabled && is_hop_exe(&r.app)) {
             r.rule.SetEnabled(VARIANT_FALSE)?;
             crate::log!("firewall: disabled block rule {:?} for {}", r.name, r.app);
         }

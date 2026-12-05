@@ -1,17 +1,19 @@
 [package]
 name = "hop-listener"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
-description = "Hop for Windows: a tray listener that moves your AirPods between iPhone and PC."
+description = "Hop for Windows: moves your AirPods between iPhone and PC."
 license = "MIT"
 publish = false
+build = "build.rs"
 
 [lib]
 name = "hop"
 path = "src/lib.rs"
 
 [[bin]]
-name = "hop-listener"
+# Hop.exe (installed) and HopPortable.exe (renamed copy of the same binary).
+name = "Hop"
 path = "src/main.rs"
 
 [dependencies]
@@ -27,33 +29,43 @@ sha2 = "0.11"
 
 # Only the platform-neutral `link` module builds elsewhere (used by the
 # macOS interop job to generate test vectors for the Swift side).
+[target.'cfg(windows)'.dependencies]
+# The management window: WebView2 (built into Windows 10/11) hosted in our own HWND.
+wry = { version = "0.58", default-features = false }
+
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.101"
 features = [
     "Win32_Foundation",
     "Win32_Devices_FunctionDiscovery",
     "Win32_Devices_Properties",
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
     "Win32_Media_KernelStreaming",
     "Win32_NetworkManagement_Dns",
     "Win32_NetworkManagement_WindowsFirewall",
-    "Win32_System_Ole",
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Console",
     "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
     "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_System_Variant",
+    "Win32_UI_Controls",
     "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_WindowsAndMessaging",
 ]
+
+[build-dependencies]
+embed-resource = "3"
 
 [profile.release]
 opt-level = "s"
@@ -61,6 +73,3 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
-
-[build-dependencies]
-embed-resource = "3"
