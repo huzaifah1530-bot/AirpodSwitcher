@@ -9,33 +9,24 @@ struct VolumeSlider: View {
     @State private var dragging: Double?
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "speaker.fill")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Slider(
-                value: Binding(
-                    get: { dragging ?? value },
-                    set: { newValue in
-                        dragging = newValue
-                        onChange(newValue, false)
-                    }
-                ),
-                in: 0...1,
-                onEditingChanged: { editing in
-                    if !editing {
-                        onChange(dragging ?? value, true)
-                        dragging = nil
-                    }
+        Slider(
+            value: Binding(
+                get: { dragging ?? value },
+                set: { newValue in
+                    dragging = newValue
+                    onChange(newValue, false)
                 }
-            )
-            .accessibilityLabel("Volume")
-            Image(systemName: "speaker.wave.3.fill")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-        }
+            ),
+            in: 0...1,
+            onEditingChanged: { editing in
+                if !editing {
+                    onChange(dragging ?? value, true)
+                    dragging = nil
+                }
+            }
+        )
+        .tint(.accentColor)
+        .accessibilityLabel("Volume")
     }
 }
 
@@ -49,12 +40,8 @@ struct VolumeSection: View {
     private var onPC: Bool { model.place == .pc }
 
     var body: some View {
-        VStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 6) {
-                Label(onPC ? model.deskName : "iPhone", systemImage: onPC ? "pc" : "iphone")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.opacity)
+        VStack(spacing: 8) {
+            Group {
                 if onPC {
                     VolumeSlider(value: model.pcVolume ?? 0) { value, final in
                         model.setPCVolume(value, final: final)
@@ -66,12 +53,17 @@ struct VolumeSection: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
             .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
                     .fill(Color(.secondarySystemGroupedBackground))
             )
+
+            Text(onPC ? "Slide to adjust \(model.deskName) volume" : "Slide to adjust iPhone volume")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .contentTransition(.opacity)
 
             Button("Volume Mixer") {
                 showingMixer = true
