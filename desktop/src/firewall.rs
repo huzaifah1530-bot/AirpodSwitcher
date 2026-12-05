@@ -7,7 +7,7 @@
 //! Reading rules needs no privileges. Changing them does, so the fix runs this
 //! same executable elevated with `--allow-firewall` (one UAC prompt).
 
-use windows::Win32::Foundation::{VARIANT_TRUE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{VARIANT_FALSE, VARIANT_TRUE, WAIT_OBJECT_0};
 use windows::Win32::NetworkManagement::WindowsFirewall::{
     INetFwPolicy2, INetFwRule, NET_FW_ACTION_ALLOW, NET_FW_ACTION_BLOCK, NET_FW_IP_PROTOCOL_TCP, NET_FW_PROFILE2_DOMAIN,
     NET_FW_PROFILE2_PRIVATE, NET_FW_PROFILE2_PUBLIC, NET_FW_RULE_DIR_IN, NetFwPolicy2, NetFwRule,
@@ -35,6 +35,7 @@ pub enum Status {
 }
 
 struct RuleInfo {
+    rule: INetFwRule,
     name: String,
     app: String,
     inbound: bool,
@@ -63,6 +64,7 @@ fn rules(policy: &INetFwPolicy2) -> windows::core::Result<Vec<RuleInfo>> {
             let Ok(app) = rule.ApplicationName() else { continue };
             let action = rule.Action().unwrap_or(NET_FW_ACTION_BLOCK);
             out.push(RuleInfo {
+                rule: rule.clone(),
                 name: rule.Name().ok().and_then(|b| String::try_from(b).ok()).unwrap_or_default(),
                 app: String::try_from(app).unwrap_or_default(),
                 inbound: rule.Direction().map(|d| d == NET_FW_RULE_DIR_IN).unwrap_or(false),
@@ -106,22 +108,25 @@ pub fn on_public_network_only() -> bool {
         .unwrap_or(false)
 }
 
-/// Runs elevated (`--allow-firewall`). Removes every rule that targets a
-/// `hop-listener.exe` (stale paths, dismissed-prompt blocks) and adds one
-/// inbound TCP allow rule for this executable on private and domain networks.
+/// Runs elevated (`--allow-firewall`). Turns off every inbound block rule
+/// for any `hop-listener.exe` (dismissed prompts, old download paths),
+/// replaces our own allow rule, and checks the result.
+///
+/// Block rules are disabled through the rule object rather than removed by
+/// name: prompt-created rules have generated names, and `Remove` by name
+/// silently misses them.
 pub fn apply_allow_rule() -> windows::core::Result<()> {
     let exe = current_exe().unwrap_or_default();
     let policy = policy()?;
-    let existing = rules(&policy)?;
     unsafe {
+        for r in rules(&policy)?.iter().filter(|r| r.inbound && r.block && r.enabled && r.app.to_ascii_lowercase().ends_with(EXE_NAME)) {
+            r.rule.SetEnabled(VARIANT_FALSE)?;
+            crate::log!("firewall: disabled block rule {:?} for {}", r.name, r.app);
+        }
         let set = policy.Rules()?;
-        let mut removed = std::collections::HashSet::new();
-        for r in existing.iter().filter(|r| r.name == RULE_NAME || r.app.to_ascii_lowercase().ends_with(EXE_NAME)) {
-            // Remove() deletes one rule per call for a given name; repeat until gone.
-            if removed.insert(r.name.clone()) {
-                let name = BSTR::from(r.name.as_str());
-                while set.Remove(&name).is_ok() && rules(&policy)?.iter().any(|x| x.name == r.name) {}
-            }
+        let ours = BSTR::from(RULE_NAME);
+        while rules(&policy)?.iter().any(|r| r.name == RULE_NAME) {
+            set.Remove(&ours)?;
         }
 
         let rule: INetFwRule = CoCreateInstance(&NetFwRule, None, CLSCTX_INPROC_SERVER)?;
@@ -135,7 +140,13 @@ pub fn apply_allow_rule() -> windows::core::Result<()> {
         rule.SetEnabled(VARIANT_TRUE)?;
         set.Add(&rule)?;
     }
-    Ok(())
+    match status() {
+        Status::Blocked => Err(windows::core::Error::new(
+            windows::Win32::Foundation::E_FAIL,
+            "an inbound block rule still applies after the fix",
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// Asks for elevation and fixes the rules. Blocks until the elevated helper
