@@ -1,0 +1,45 @@
+{
+  "code": "482913",
+  "phoneSecret": "11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea",
+  "phonePub": "e52b940ad182cfed595624daaaa892f68f14d52c49ae9016b6ab870e080e8300",
+  "phoneEphSecret": "222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb",
+  "phoneEphPub": "c84d3370d9c8aaa389f0198ae98abb6e2659d9fb61cefe01b0e47e263aae3847",
+  "deskSecret": "333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c",
+  "deskPub": "739034ca47db791ad25277c619601febfaac6119c5acd16301017ee7de058255",
+  "deskEphSecret": "444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d",
+  "deskEphPub": "8568e018964674c674a0c4e1d0dd1ae761560ae8442c23d5620c900a1fdcf145",
+  "phoneNonce": "555c636a71787f868d949ba2a9b0b7be",
+  "deskNonce": "666d747b828990979ea5acb3bac1c8cf",
+  "staticShared": "ef272d66260f9a76fd556ad06adb73e16c8e9d1f01ff74ed0248299c27079c0d",
+  "ephemeralShared": "4002bb321b3331f3cffd26ed060ec998fb8b65691dd270649a1b79b793e0c339",
+  "phoneToDesk": "ccabb75f614c10197c78db1c69e80739d5569bf64a789989874343388a1ee977",
+  "deskToPhone": "a2046af8eb84dcd1bb98170b9e5f55f1bc22307992fbbd38242da7e3cfb6a764",
+  "phoneProof": "e5a47967e3684eeec96ccaf784c6d45225bfa9c583fed1b89eee67d07859d072",
+  "deskConfirm": "4e245d086443c4d7603b7f7ad40b5aa0d343c132bae9cd0bea2929d428483486",
+  "frames": [
+    {
+      "direction": "phoneToDesk",
+      "counter": 0,
+      "plain": "{\"t\":\"status\"}",
+      "sealed": "78d66f21ecca0a23608e53bff9628c7397fa45b42f6714e0f59988c2a157"
+    },
+    {
+      "direction": "phoneToDesk",
+      "counter": 1,
+      "plain": "{\"t\":\"claim\",\"rid\":1}",
+      "sealed": "3daab1bc1027b259fa136e61d5afdc57fbeb520090bbf7b2439bd4f2111fe08b60db2d898f"
+    },
+    {
+      "direction": "deskToPhone",
+      "counter": 0,
+      "plain": "{\"t\":\"pong\"}",
+      "sealed": "650c5f5582f8801928012fe8cad454fe53e60afc200ed5b5da482ea5"
+    },
+    {
+      "direction": "deskToPhone",
+      "counter": 1,
+      "plain": "{\"t\":\"result\",\"rid\":1,\"ok\":true}",
+      "sealed": "00620ecd64b1be7f0604ba9fccdb614d4a449d950ed7fccd697a3dc5b15be5ab19695f9fb44dc073b9d2e762d0a4e5a1"
+    }
+  ]
+}

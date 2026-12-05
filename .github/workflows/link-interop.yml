@@ -1,0 +1,21 @@
+name: Link Interop
+# Proves the iPhone's CryptoKit code produces the same bytes as the Windows
+# listener, using the vectors the Rust side generated and tests against.
+on:
+  push:
+    paths:
+      - "ios/Hop/Hop/Link/LinkCrypto.swift"
+      - "desktop/src/link/**"
+      - "desktop/interop/**"
+      - ".github/workflows/link-interop.yml"
+  workflow_dispatch: {}
+
+jobs:
+  interop:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run Swift checks
+        run: |
+          swiftc -O ios/Hop/Hop/Link/LinkCrypto.swift desktop/interop/check.swift -o check
+          ./check desktop/interop/kat.json

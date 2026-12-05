@@ -1,0 +1,76 @@
+name: iOS Build
+# Builds an unsigned .ipa for sideloading (AltStore, SideStore, Sideloadly
+# re-sign it on install). Uploaded as a workflow artifact; nothing is published.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-build.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+  workflow_dispatch: {}
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ipa:
+    name: Build unsigned .ipa
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          xcodebuild -showsdks | grep -i iphoneos
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios/Hop
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: ios/Hop
+        run: |
+          xcodebuild -project Hop.xcodeproj \
+            -scheme Hop \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build > build.log 2>&1 || {
+              echo "::group::Errors"; grep -E "error:" build.log | sort -u | head -80; echo "::endgroup::"
+              tail -40 build.log
+              exit 1
+            }
+          grep -E "warning:" build.log | grep -v "appintentsmetadataprocessor" | sort -u | head -40 || true
+          grep -E "BUILD SUCCEEDED" build.log
+
+      - name: Package .ipa
+        working-directory: ios/Hop
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/Hop.app"
+          test -d "$APP" || { echo "Built app not found at $APP"; find build/Build/Products -maxdepth 2; exit 1; }
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p Payload ../../artifacts
+          cp -R "$APP" Payload/
+          zip -qr -X "../../artifacts/Hop-$VERSION.ipa" Payload
+          rm -rf Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hop-iOS-${{ env.VERSION }}
+          path: artifacts/Hop-*.ipa
+          if-no-files-found: error
