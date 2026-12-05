@@ -21,8 +21,8 @@ final class AudioRouteMonitor {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.refresh()
-                // The Control Center toggles read the route too.
-                HopModel.reloadControls()
+                // The Control Center toggles read the route too (held while a move runs).
+                HopModel.shared.refreshControls()
             }
         }
     }

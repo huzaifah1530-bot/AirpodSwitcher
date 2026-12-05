@@ -53,6 +53,8 @@ final class HopModel {
     /// Per-app levels being dragged, keyed by app id.
     private var localAppLevels: [String: Double] = [:]
 
+    /// Moves in progress; Control Center refreshes wait until it's back to 0.
+    @ObservationIgnored private var controlHolds = 0
     @ObservationIgnored private var lastVolumeSend = Date.distantPast
     @ObservationIgnored private var volumeSettleTask: Task<Void, Never>?
     @ObservationIgnored private var mixerTask: Task<Void, Never>?
@@ -187,11 +189,26 @@ final class HopModel {
         desk = state
         if localRules == state.rules { localRules = nil }
         route.refresh()
-        if place != before { reloadControls() }
+        if place != before { refreshControls() }
     }
 
-    private func reloadControls() {
+    /// Refreshes the Control Center controls, except while a move is in
+    /// progress. Mid-move the AirPods are briefly on neither device, and the
+    /// control (which can only see the iPhone's audio route) would read that
+    /// as "on PC" and flicker. iOS keeps showing the tapped state while the
+    /// move runs; the controls refresh once when it's settled.
+    func refreshControls() {
+        if controlHolds > 0 { return }
         Self.reloadControls()
+    }
+
+    private func holdControls() {
+        controlHolds += 1
+    }
+
+    private func releaseControls() {
+        controlHolds = max(0, controlHolds - 1)
+        if controlHolds == 0 { Self.reloadControls() }
     }
 
     /// Asks Control Center to re-read every Hop control, so the lit tile
@@ -228,6 +245,8 @@ final class HopModel {
 
     func move(to target: Place) async {
         guard transfer == .idle, target != .elsewhere else { return }
+        holdControls()
+        defer { releaseControls() }
         guard await ensureConnected(), let session, let device else {
             fail(connectionProblem)
             return
@@ -281,7 +300,7 @@ final class HopModel {
     private func succeed() {
         message = nil
         successCount += 1
-        reloadControls()
+        refreshControls()
     }
 
     private func fail(_ reason: String?) {
@@ -303,20 +322,24 @@ final class HopModel {
     /// Used by App Intents, which may run with the app in the background.
     func runShortcut(to target: Place) async -> String {
         guard pairing != nil else { return "Open Hop and pair it with your PC first." }
-        defer { if !isActive { disconnect() } }
+        holdControls()
+        defer {
+            releaseControls()
+            if !isActive { disconnect() }
+        }
         guard await ensureConnected(), let session, let device else { return connectionProblem }
 
         if target == .pc {
             if device.onPc { return "\(device.name) is already on \(deskName)." }
             let result = await session.perform(claim: true, deviceId: device.id)
-            reloadControls()
             return result.ok ? "Moved \(device.name) to \(deskName)." : (result.reason ?? "Couldn't move them.")
         }
         if !device.onPc, route.isPlaying(through: device) { return "\(device.name) is already on this iPhone." }
         let result = await session.perform(claim: false, deviceId: device.id)
         guard result.ok else { return result.reason ?? "Couldn't move them." }
-        let arrived = await waitForIPhone(seconds: 4)
-        reloadControls()
+        // Wait long enough for the iPhone to pick them up, so the control's
+        // final refresh shows where they actually ended up.
+        let arrived = await waitForIPhone(seconds: 8)
         return arrived
             ? "\(device.name) is back on your iPhone."
             : "\(deskName) let go of \(device.name). Play something on your iPhone, or choose them in Control Center."
