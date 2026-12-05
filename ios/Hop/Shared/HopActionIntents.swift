@@ -72,7 +72,7 @@ struct SetAirPodsOnPCIntent: SetValueIntent, AudioPlaybackIntent {
     func perform() async throws -> some IntentResult {
         #if HOP_APP
         _ = await HopModel.shared.runShortcut(to: value ? .pc : .iPhone)
-        HopModel.reloadControls()
+        HopModel.shared.refreshControls()
         #endif
         return .result()
     }
@@ -96,7 +96,7 @@ struct SelectPCIntent: SetValueIntent, AudioPlaybackIntent {
     func perform() async throws -> some IntentResult {
         #if HOP_APP
         if value { _ = await HopModel.shared.runShortcut(to: .pc) }
-        HopModel.reloadControls()
+        HopModel.shared.refreshControls()
         #endif
         return .result()
     }
@@ -118,7 +118,7 @@ struct SelectIPhoneIntent: SetValueIntent, AudioPlaybackIntent {
     func perform() async throws -> some IntentResult {
         #if HOP_APP
         if value { _ = await HopModel.shared.runShortcut(to: .iPhone) }
-        HopModel.reloadControls()
+        HopModel.shared.refreshControls()
         #endif
         return .result()
     }
