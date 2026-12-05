@@ -1,6 +1,7 @@
 name: Windows Build
 # Lints, tests and builds Hop for Windows, then uploads the installer
-# (Hop-Setup-x.y.z.exe) and the portable zip as workflow artifacts.
+# (Hop-Setup-x.y.z.zip, the .exe inside a zip) and the portable zip as
+# workflow artifacts.
 # Nothing is published.
 on:
   push:
@@ -69,7 +70,9 @@ jobs:
           }
           & $iscc /Qp "/DAppVersion=$env:VERSION" installer\hop.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
-          Get-Item "dist\Hop-Setup-$env:VERSION.exe" | Select-Object Name, Length
+          # Browsers flag a downloaded unsigned .exe; a zip around it downloads cleanly.
+          Compress-Archive -Path "dist\Hop-Setup-$env:VERSION.exe" -DestinationPath "dist\Hop-Setup-$env:VERSION.zip" -CompressionLevel Optimal -Force
+          Get-Item "dist\Hop-Setup-$env:VERSION.zip" | Select-Object Name, Length
 
       - name: Build portable zip
         shell: pwsh
@@ -81,12 +84,12 @@ jobs:
           Compress-Archive -Path "$stage\*" -DestinationPath "dist\Hop-Portable-$env:VERSION.zip" -Force
           Get-Item "dist\Hop-Portable-$env:VERSION.zip" | Select-Object Name, Length
 
-      # archive: false uploads each file as-is, so the installer downloads as
-      # a runnable .exe rather than a zip around it.
+      # archive: false uploads each zip as-is, so the download is the zip
+      # itself (Hop-Setup-x.y.z.zip containing the .exe), not a zip in a zip.
       - name: Upload installer
         uses: actions/upload-artifact@v7
         with:
-          path: desktop/dist/Hop-Setup-${{ env.VERSION }}.exe
+          path: desktop/dist/Hop-Setup-${{ env.VERSION }}.zip
           archive: false
           if-no-files-found: error
 

@@ -20,8 +20,8 @@ Everything stays on your local network and is end-to-end encrypted. There's no a
 
 The builds come from GitHub Actions: open the **Actions** tab, pick the latest green run, and download its artifact. Once releases are published, they'll be on the [Releases](../../releases) page.
 
-**Windows: installer** (`Hop-Setup-*.exe`)
-1. Run it. It installs for your user only (no admin prompt) into `%LOCALAPPDATA%\Programs\Hop`, adds Hop to the Start menu, and registers an uninstaller under **Settings › Apps**.
+**Windows: installer** (`Hop-Setup-*.zip`)
+1. Unzip it and run `Hop-Setup-*.exe`. It installs for your user only (no admin prompt) into `%LOCALAPPDATA%\Programs\Hop`, adds Hop to the Start menu, and registers an uninstaller under **Settings › Apps**.
 2. Hop opens and asks once to let your iPhone through Windows Firewall. Choose **Allow**, then **Yes**.
 3. Your Wi-Fi network must be set to **Private** in Windows settings. Hop warns you if it isn't.
 4. Hop starts with Windows from then on, in the tray. Turn that off in **Settings** in the Hop window. To update, run a newer installer.
@@ -64,7 +64,7 @@ There are four workflows in `.github/workflows`:
 | Workflow | Runs on | Output |
 |---|---|---|
 | `ios-build.yml` | `macos-26`, XcodeGen + `xcodebuild` | Unsigned `.ipa` artifact |
-| `desktop-build.yml` | `windows-latest`, clippy + tests + release build + Inno Setup | `Hop-Setup-*.exe` and `Hop-Portable-*.zip` artifacts |
+| `desktop-build.yml` | `windows-latest`, clippy + tests + release build + Inno Setup | `Hop-Setup-*.zip` (installer inside) and `Hop-Portable-*.zip` artifacts |
 | `link-interop.yml` | `macos-26` | Checks the Swift crypto against the Rust test vectors |
 | `release.yml` | Manual only | Publishes a GitHub Release with both builds |
 

@@ -33,7 +33,8 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Null }
           & $iscc /Qp "/DAppVersion=$version" installer\hop.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
-          Move-Item "dist\Hop-Setup-$version.exe" "dist\Hop-Setup.exe"
+          # The installer ships inside a zip so browsers don't block the download.
+          Compress-Archive -Path "dist\Hop-Setup-$version.exe" -DestinationPath "dist\Hop-Setup.zip" -CompressionLevel Optimal
           New-Item -ItemType Directory -Force dist\portable | Out-Null
           Copy-Item target\release\Hop.exe dist\portable\HopPortable.exe
           Copy-Item installer\portable-readme.txt dist\portable\README.txt
@@ -42,7 +43,7 @@ jobs:
         with:
           name: windows
           path: |
-            desktop/dist/Hop-Setup.exe
+            desktop/dist/Hop-Setup.zip
             desktop/dist/Hop-Portable.zip
 
   ios:
@@ -77,5 +78,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          gh release create "$TAG" assets/Hop.ipa assets/Hop-Setup.exe assets/Hop-Portable.zip \
+          gh release create "$TAG" assets/Hop.ipa assets/Hop-Setup.zip assets/Hop-Portable.zip \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Hop $TAG" --generate-notes
