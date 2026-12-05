@@ -22,7 +22,7 @@ use windows::core::{PCWSTR, w};
 
 use crate::autostart;
 use crate::engine::{Engine, Op, Origin, Snapshot, UiEvent, spaced};
-use crate::icon;
+use crate::{firewall, icon};
 use crate::link::proto::Rules;
 use crate::util::wide;
 
@@ -39,6 +39,7 @@ const ID_MAKE_DEFAULT: u32 = 4;
 const ID_AUTOSTART: u32 = 5;
 const ID_OPEN_FOLDER: u32 = 6;
 const ID_QUIT: u32 = 7;
+const ID_FIREWALL: u32 = 8;
 const ID_DEVICE_BASE: u32 = 100;
 const ID_FORGET_BASE: u32 = 200;
 const ID_IDLE_BASE: u32 = 300;
@@ -178,6 +179,20 @@ fn submenu(menu: HMENU, sub: HMENU, text: &str) {
 fn build_menu(s: &Snapshot) -> HMENU {
     let menu = unsafe { CreatePopupMenu().expect("CreatePopupMenu") };
 
+    // Connectivity problems first: nothing else works until they're fixed.
+    let mut warned = false;
+    if firewall::status() == firewall::Status::Blocked {
+        append(menu, ID_FIREWALL, "Allow iPhone through Windows Firewall…", false, true);
+        warned = true;
+    }
+    if firewall::on_public_network_only() {
+        append(menu, 0, "This network is set to Public, so your iPhone can't connect", false, false);
+        warned = true;
+    }
+    if warned {
+        separator(menu);
+    }
+
     append(menu, 0, &status_line(s), false, false);
     if let Some(target) = &s.target {
         let label = if target.connected { "Release to iPhone".to_string() } else { format!("Connect {} to this PC", target.name) };
@@ -255,6 +270,19 @@ fn on_command(id: u32) {
             }
         }
         ID_PAIR => e.begin_pairing(None),
+        ID_FIREWALL => {
+            std::thread::spawn(|| {
+                let _com = crate::util::ComGuard::multithreaded();
+                let event = match firewall::request_fix() {
+                    Ok(()) => UiEvent::Balloon {
+                        title: "Your iPhone can connect now".into(),
+                        text: "Hop is allowed through Windows Firewall on private networks.".into(),
+                    },
+                    Err(e) => UiEvent::Balloon { title: "Firewall not changed".into(), text: e },
+                };
+                post_event(event);
+            });
+        }
         ID_AUTO_CLAIM => update_rules(|r| r.auto_claim = !r.auto_claim),
         ID_MAKE_DEFAULT => update_rules(|r| r.make_default = !r.make_default),
         ID_AUTOSTART => autostart::set_enabled(!autostart::is_enabled()),
@@ -291,6 +319,14 @@ fn on_command(id: u32) {
             });
         }
         _ => {}
+    }
+}
+
+/// Queues an event for the tray thread. Safe to call from any thread.
+fn post_event(event: UiEvent) {
+    EVENTS.lock().unwrap_or_else(|e| e.into_inner()).push_back(event);
+    unsafe {
+        let _ = PostMessageW(Some(hwnd()), WM_ENGINE, WPARAM(0), LPARAM(0));
     }
 }
 
@@ -356,13 +392,13 @@ pub fn run(engine: Arc<Engine>) {
         let class = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
             hInstance: instance.into(),
-            lpszClassName: w!("HopTrayWindow"),
+            lpszClassName: crate::install::WINDOW_CLASS,
             ..Default::default()
         };
         RegisterClassW(&class);
         let window = CreateWindowExW(
             WINDOW_EX_STYLE(0),
-            w!("HopTrayWindow"),
+            crate::install::WINDOW_CLASS,
             w!("Hop"),
             WS_OVERLAPPED,
             0,
@@ -378,12 +414,7 @@ pub fn run(engine: Arc<Engine>) {
         HWND_RAW.store(window.0 as isize, Ordering::SeqCst);
     }
 
-    engine.set_ui(|event| {
-        EVENTS.lock().unwrap_or_else(|e| e.into_inner()).push_back(event);
-        unsafe {
-            let _ = PostMessageW(Some(hwnd()), WM_ENGINE, WPARAM(0), LPARAM(0));
-        }
-    });
+    engine.set_ui(post_event);
     refresh_icon(true);
 
     let mut msg = MSG::default();

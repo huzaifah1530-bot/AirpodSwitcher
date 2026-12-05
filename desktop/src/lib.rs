@@ -14,7 +14,11 @@ pub mod bt;
 #[cfg(windows)]
 pub mod engine;
 #[cfg(windows)]
+pub mod firewall;
+#[cfg(windows)]
 pub mod icon;
+#[cfg(windows)]
+pub mod install;
 #[cfg(windows)]
 pub mod log;
 #[cfg(windows)]

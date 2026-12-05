@@ -14,7 +14,7 @@ enum LinkError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .closed: "The connection to your PC closed."
-        case .timedOut: "Your PC didn't answer in time."
+        case .timedOut: "Your PC stopped responding. Make sure Hop is running on it and try again."
         case .malformed: "Your PC sent something Hop didn't understand. Make sure both apps are up to date."
         case let .rejected(code):
             switch code {
@@ -82,8 +82,15 @@ final class FramedConnection: @unchecked Sendable {
                 }
             }
             connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + timeout) {
-                if once.claim() { continuation.resume(throwing: LinkError.timedOut) }
+            queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
+                // Found over Bonjour but the TCP connection never completes:
+                // almost always Windows Firewall dropping the connection.
+                if once.claim() {
+                    self?.connection.cancel()
+                    continuation.resume(throwing: LinkError.unreachable(
+                        "Your PC isn't accepting connections. Open Hop's menu in the system tray and choose “Allow iPhone through Windows Firewall”."
+                    ))
+                }
             }
         }
     }

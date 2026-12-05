@@ -10,8 +10,6 @@
 
 #[cfg(windows)]
 fn main() {
-    use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
-    use windows::Win32::System::Threading::CreateMutexW;
     use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
     use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
     use windows::core::w;
@@ -21,16 +19,47 @@ fn main() {
         std::process::exit(cli::run(&args));
     }
 
-    // One listener per user session.
-    let _mutex = unsafe { CreateMutexW(None, true, w!("Local\\HopListener")) };
-    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+    // Opened straight from a downloaded zip: move to a permanent home first,
+    // closing any Hop that's already running (it may be an older version).
+    if !cfg!(debug_assertions) && hop::install::running_from_temp() {
+        let lock = hop::install::take_instance_lock();
+        if let Some(lock) = lock {
+            unsafe {
+                let _ = windows::Win32::Foundation::CloseHandle(lock);
+            }
+        }
+        if let Err(e) = hop::install::install_and_relaunch() {
+            let text = hop::util::wide(&format!("Hop couldn't install itself.\n\n{e}"));
+            unsafe { MessageBoxW(None, windows::core::PCWSTR(text.as_ptr()), w!("Hop"), MB_ICONERROR) };
+        }
         return;
     }
+
+    // One listener per user session; a newly launched copy replaces the old one.
+    let Some(_instance) = hop::install::take_instance_lock() else {
+        return;
+    };
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
     let _com = hop::util::ComGuard::apartment();
-    hop::log!("Hop {} starting", hop::APP_VERSION);
+    hop::log!("Hop {} starting from {}", hop::APP_VERSION, std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default());
+
+    // Fix the firewall before listening, so Windows' own prompt never appears
+    // (dismissing that prompt is what silently blocks the iPhone).
+    if hop::firewall::status() == hop::firewall::Status::Blocked {
+        use windows::Win32::UI::WindowsAndMessaging::{IDOK, MB_ICONINFORMATION, MB_OKCANCEL};
+        hop::log!("firewall: inbound connections are blocked");
+        let text = w!(
+            "Windows Firewall is blocking your iPhone from reaching Hop.\n\nChoose OK, then Yes when Windows asks, to allow Hop on private networks."
+        );
+        if unsafe { MessageBoxW(None, text, w!("Hop"), MB_OKCANCEL | MB_ICONINFORMATION) } == IDOK {
+            match hop::firewall::request_fix() {
+                Ok(()) => hop::log!("firewall: allow rule added"),
+                Err(e) => hop::log!("firewall: not fixed: {e}"),
+            }
+        }
+    }
 
     if !cfg!(debug_assertions) {
         // Don't register target\debug builds to run at login.
@@ -67,17 +96,31 @@ mod cli {
             let _ = AttachConsole(ATTACH_PARENT_PROCESS);
         }
         let _com = hop::util::ComGuard::multithreaded();
+        if args[0] == "--allow-firewall" {
+            // Run elevated by the tray app; no console to talk to.
+            return match hop::firewall::apply_allow_rule() {
+                Ok(()) => 0,
+                Err(e) => {
+                    hop::log!("firewall: couldn't add rule: {}", e.message());
+                    1
+                }
+            };
+        }
         println!();
         match args[0].as_str() {
             "--list" => list(),
             "--connect" | "--disconnect" => switch(&args[0], args.get(1).map(String::as_str)),
             "--meter" => meter(),
+            "--firewall" => {
+                println!("Firewall: {:?}", hop::firewall::status());
+                0
+            }
             "--version" => {
                 println!("Hop {}", hop::APP_VERSION);
                 0
             }
             _ => {
-                println!("usage: hop-listener [--list | --connect NAME | --disconnect NAME | --meter | --version]");
+                println!("usage: hop-listener [--list | --connect NAME | --disconnect NAME | --meter | --firewall | --version]");
                 2
             }
         }

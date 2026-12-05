@@ -21,9 +21,10 @@ Everything stays on your local network and is end-to-end encrypted. There's no a
 The builds come from GitHub Actions: open the **Actions** tab, pick the latest green run, and download its artifact. Once releases are published, they'll be on the [Releases](../../releases) page.
 
 **Windows** (`Hop-Windows-*.zip`)
-1. Unzip `hop-listener.exe` anywhere permanent, e.g. `%LOCALAPPDATA%\Programs\Hop`, and run it. A headphones icon appears in the system tray.
-2. If Windows Firewall asks, allow access on **private** networks.
-3. Hop starts with Windows from then on. You can turn that off in the tray menu.
+1. Run `hop-listener.exe`. You can open it straight from the zip: it copies itself to `%LOCALAPPDATA%\Programs\Hop` and restarts from there. A headphones icon appears in the system tray.
+2. Hop asks once to allow your iPhone through Windows Firewall. Choose **OK**, then **Yes**. If you skip it, use **Allow iPhone through Windows Firewall…** in the tray menu later.
+3. Your Wi-Fi network must be set to **Private** in Windows settings. On a Public network, the iPhone can't connect.
+4. Hop starts with Windows from then on. You can turn that off in the tray menu. Running a newer copy replaces the old one.
 
 **iPhone** (`Hop-*.ipa`)
 1. Sideload it with AltStore, SideStore or Sideloadly.
