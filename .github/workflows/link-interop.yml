@@ -17,5 +17,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compile and run Swift checks
         run: |
-          swiftc -O ios/Hop/Hop/Link/LinkCrypto.swift desktop/interop/check.swift -o check
+          swiftc -O ios/Hop/Hop/Link/LinkCrypto.swift desktop/interop/main.swift -o check
           ./check desktop/interop/kat.json

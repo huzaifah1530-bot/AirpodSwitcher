@@ -1,6 +1,6 @@
 //! Known-answer vectors shared with the iOS app. `examples/kat.rs` prints
 //! them; `interop/kat.json` is the committed copy that both the Rust tests and
-//! the Swift checker (`interop/check.swift`) verify against.
+//! the Swift checker (`interop/main.swift`) verify against.
 
 use serde::{Deserialize, Serialize};
 

@@ -1,7 +1,7 @@
 // Verifies ios/Hop/Hop/Link/LinkCrypto.swift against the vectors the Rust
 // listener generated (desktop/interop/kat.json). Run by .github/workflows/link-interop.yml:
 //
-//   swiftc ios/Hop/Hop/Link/LinkCrypto.swift desktop/interop/check.swift -o check
+//   swiftc ios/Hop/Hop/Link/LinkCrypto.swift desktop/interop/main.swift -o check
 //   ./check desktop/interop/kat.json
 
 import CryptoKit
